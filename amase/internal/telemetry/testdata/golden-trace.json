@@ -1,0 +1,274 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "fixture-service"
+            }
+          },
+          {
+            "key": "service.version",
+            "value": {
+              "stringValue": "fixture-version"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "github.com/its-aryansingh/amase/internal/telemetry"
+          },
+          "spans": [
+            {
+              "traceId": "943be81e20336c53de2c8ab40991839c",
+              "spanId": "48ff3d50068ecfe1",
+              "parentSpanId": "e8d398849a76a932",
+              "name": "execute_tool Bash",
+              "kind": 1,
+              "startTimeUnixNano": "1700000000006000123",
+              "endTimeUnixNano": "1700000000008000123",
+              "attributes": [
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "execute_tool"
+                  }
+                },
+                {
+                  "key": "gen_ai.tool.call.id",
+                  "value": {
+                    "stringValue": "call1"
+                  }
+                },
+                {
+                  "key": "gen_ai.tool.name",
+                  "value": {
+                    "stringValue": "Bash"
+                  }
+                },
+                {
+                  "key": "amase.policy.verdict",
+                  "value": {
+                    "stringValue": "deny"
+                  }
+                },
+                {
+                  "key": "amase.policy.rules",
+                  "value": {
+                    "arrayValue": {
+                      "values": [
+                        {
+                          "stringValue": "rule1"
+                        },
+                        {
+                          "stringValue": "rule2"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "key": "amase.policy.decided_in_ns",
+                  "value": {
+                    "intValue": "41"
+                  }
+                },
+                {
+                  "key": "amase.policy.fingerprint",
+                  "value": {
+                    "stringValue": "fixture-policy-digest"
+                  }
+                }
+              ],
+              "status": {
+                "code": 2,
+                "message": "denied"
+              }
+            },
+            {
+              "traceId": "943be81e20336c53de2c8ab40991839c",
+              "spanId": "e8d398849a76a932",
+              "name": "invoke_agent claude",
+              "kind": 1,
+              "startTimeUnixNano": "1700000000004000123",
+              "endTimeUnixNano": "1700000000016000123",
+              "attributes": [
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "invoke_agent"
+                  }
+                },
+                {
+                  "key": "gen_ai.agent.name",
+                  "value": {
+                    "stringValue": "claude"
+                  }
+                },
+                {
+                  "key": "amase.task.id",
+                  "value": {
+                    "stringValue": "task1"
+                  }
+                },
+                {
+                  "key": "amase.turn",
+                  "value": {
+                    "intValue": "1"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "fixture-model"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "20"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "10"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.cache_read.input_tokens",
+                  "value": {
+                    "intValue": "6"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.cache_write.input_tokens",
+                  "value": {
+                    "intValue": "3"
+                  }
+                },
+                {
+                  "key": "amase.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0025
+                  }
+                },
+                {
+                  "key": "amase.stop_reason",
+                  "value": {
+                    "stringValue": "end_turn"
+                  }
+                }
+              ],
+              "events": [
+                {
+                  "timeUnixNano": "1700000000003000123",
+                  "name": "PinInjected",
+                  "attributes": [
+                    {
+                      "key": "amase.pin.bundle_sha256",
+                      "value": {
+                        "stringValue": "fixture-bundle-digest"
+                      }
+                    },
+                    {
+                      "key": "amase.pin.tokens_est",
+                      "value": {
+                        "intValue": "3"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "timeUnixNano": "1700000000005000123",
+                  "name": "CheckpointSaved",
+                  "attributes": [
+                    {
+                      "key": "amase.checkpoint.phase",
+                      "value": {
+                        "stringValue": "pre"
+                      }
+                    },
+                    {
+                      "key": "amase.checkpoint.ref",
+                      "value": {
+                        "stringValue": "refs/amase/pre"
+                      }
+                    },
+                    {
+                      "key": "amase.checkpoint.commit",
+                      "value": {
+                        "stringValue": "fixture-commit"
+                      }
+                    },
+                    {
+                      "key": "amase.checkpoint.tree",
+                      "value": {
+                        "stringValue": "fixture-tree"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "timeUnixNano": "1700000000013000123",
+                  "name": "GovernorSignal",
+                  "attributes": [
+                    {
+                      "key": "amase.governor.kind",
+                      "value": {
+                        "stringValue": "loop"
+                      }
+                    },
+                    {
+                      "key": "amase.governor.mode",
+                      "value": {
+                        "stringValue": "shadow"
+                      }
+                    },
+                    {
+                      "key": "amase.governor.steps",
+                      "value": {
+                        "intValue": "3"
+                      }
+                    },
+                    {
+                      "key": "amase.governor.tokens",
+                      "value": {
+                        "intValue": "54"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "timeUnixNano": "1700000000014000123",
+                  "name": "AttritionDetected",
+                  "attributes": [
+                    {
+                      "key": "gen_ai.tool.call.id",
+                      "value": {
+                        "stringValue": "call1"
+                      }
+                    },
+                    {
+                      "key": "amase.attrition.kind",
+                      "value": {
+                        "stringValue": "truncated"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "status": {
+                "code": 0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
