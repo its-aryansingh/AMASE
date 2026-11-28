@@ -53,6 +53,7 @@
     border-bottom: 1px solid var(--line);
   }
   .pane-toggle { min-width: 28px; padding-inline: .32rem; }
+  .shell-metrics { display: flex; }
   .shell-metric { display: flex; align-items: center; gap: .4rem; white-space: nowrap; }
   .shell-metric dt { color: var(--fg-2); }
 

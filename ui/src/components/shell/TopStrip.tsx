@@ -53,7 +53,7 @@ export function TopStrip({ api, demo, sidebar, inspector, toggleSidebar, toggleI
         <span className="flex items-center gap-1.5 whitespace-nowrap font-semibold"><Icon name="workspace" />AMASE</span>
         {demo && <Chip>DEMO DATA</Chip>}
       </div>
-      <dl className="shell-metrics flex items-center gap-5 text-xs">
+      <dl className="shell-metrics items-center gap-5 text-xs">
         <div className="shell-metric"><dt>Stream</dt><dd>{connection.status === 'online' ? demo ? 'Demo' : 'Live' : connection.status}</dd></div>
         <div className="shell-metric"><dt>Tokens</dt><dd className="font-mono">{count.format(usage.input)} / {count.format(usage.output)}</dd></div>
         <div className="shell-metric"><dt>Cache hit</dt><dd className="font-mono">{percent.format(cacheHitPercent(usage))}%</dd></div>
