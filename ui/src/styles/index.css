@@ -1,0 +1,56 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./primitives.css";
+@import "./shell.css";
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter-latin-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin-wght.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  background: var(--bg-0);
+  color: var(--fg-1);
+  font: 13px/1.55 var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  font-variant-numeric: tabular-nums;
+  font-synthesis: none;
+  scrollbar-color: var(--line-strong) var(--bg-1);
+}
+
+code, kbd, pre, .font-mono {
+  font-size: 12.5px;
+  font-feature-settings: normal;
+}
+
+button:not(:disabled), summary { cursor: pointer; }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

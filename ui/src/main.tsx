@@ -1,9 +1,14 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import './index.css'
 import App from './App.tsx'
+import { initializeTheme } from './lib/theme.ts'
+import './styles/index.css'
 
-createRoot(document.getElementById('root')!).render(
+initializeTheme()
+const root = document.getElementById('root')
+if (!root) throw new Error('The workspace root is missing.')
+
+createRoot(root).render(
   <StrictMode>
     <App />
   </StrictMode>,
