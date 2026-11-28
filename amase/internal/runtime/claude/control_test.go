@@ -14,10 +14,61 @@ import (
 	"time"
 
 	"github.com/its-aryansingh/amase/internal/runtime"
+	"github.com/its-aryansingh/amase/internal/runtime/fake"
 )
 
 func readGolden(name string) ([]byte, error) {
 	return os.ReadFile(filepath.Join("..", "..", "..", "testdata", "golden", "claude", name))
+}
+
+func TestCompactBoundaryEmitsCompacted(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	stdout, stdin, peer := fake.Pipe()
+	defer stdout.Close()
+	defer stdin.Close()
+	defer peer.Close()
+	conn := NewConn(stdout, stdin, Config{SessionID: "amase-s1", ProviderID: "provider"})
+	run := make(chan error, 1)
+	go func() { run <- conn.Run(ctx) }()
+
+	turn, err := conn.SendTurn(ctx, "/compact")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := peer.Recv(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, frame := range []string{
+		`{"type":"system","subtype":"compact_boundary","session_id":"provider"}`,
+		`{"type":"system","subtype":"init","session_id":"provider-after-compaction"}`,
+		`{"type":"result","subtype":"success"}`,
+	} {
+		if err := peer.Send([]byte(frame)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := peer.CloseSend(); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []runtime.EventKind{runtime.TurnStarted, runtime.Compacted, runtime.TurnCompleted} {
+		select {
+		case ev, ok := <-conn.Events():
+			if !ok || ev.Kind != want || ev.Turn != turn {
+				t.Fatalf("event = %+v, open=%v, want %s on turn %d", ev, ok, want, turn)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	select {
+	case err := <-run:
+		if err != nil || conn.ProviderID() != "provider-after-compaction" {
+			t.Fatalf("Run = %v, provider ID = %q", err, conn.ProviderID())
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
 }
 
 // fakeCLI plays Claude Code's side of the pipes.

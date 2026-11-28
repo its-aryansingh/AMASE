@@ -379,10 +379,15 @@ func (c *Conn) handle(ctx, workCtx context.Context, f Frame) {
 	case "result":
 		c.onResult(ctx, f)
 	case "system":
-		if f.Subtype == "init" && f.SessionID != "" {
-			c.mu.Lock()
-			c.providerID = f.SessionID
-			c.mu.Unlock()
+		switch f.Subtype {
+		case "init":
+			if f.SessionID != "" {
+				c.mu.Lock()
+				c.providerID = f.SessionID
+				c.mu.Unlock()
+			}
+		case "compact_boundary":
+			c.emit(ctx, runtime.Event{Kind: runtime.Compacted, Turn: c.turn})
 		}
 	}
 }
