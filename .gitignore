@@ -41,5 +41,12 @@ desktop.ini
 /.antigravitycli/
 .claude/
 
+# React UI
+ui/node_modules/
+ui/dist/
+!amase/web/dist/
+amase/web/dist/*
+!amase/web/dist/.keep
+
 # Antigravity workspace customizations (local-only, like other coordination files)
 /.agents/
