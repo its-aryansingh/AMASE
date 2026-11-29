@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 	"sync"
@@ -132,8 +133,15 @@ func serveWithDeps(args []string, stdout, stderr io.Writer, deps serveDeps) int 
 		return exitUsage
 	}
 
+	adapters, probe := deps.adapters, probeHarness
+	if adapters == nil {
+		adapters = availableAdapters()
+	} else {
+		// In-process adapters supplied by tests do not use CLI binaries.
+		probe = func(api.Harness, runtime.Adapter) (string, string) { return "", "" }
+	}
 	d, err := opts.otel.openDaemon(daemonOptions{
-		Policy: opts.policy, ApprovalTimeout: opts.approvalTimeout, Adapters: deps.adapters,
+		Policy: opts.policy, ApprovalTimeout: opts.approvalTimeout, Adapters: adapters,
 	}, &stdout, stderr, warn)
 	if err != nil {
 		listener.Close()
@@ -162,15 +170,18 @@ func serveWithDeps(args []string, stdout, stderr io.Writer, deps serveDeps) int 
 		return code
 	}
 
+	harnesses := harnessCatalog(adapters, probe)
 	handler, err := api.New(api.Options{
-		Store:    d.Store,
-		Commands: &workspaceCommands{manager: d.Workspace, broker: d.Broker, git: d.Git, journal: d.Store},
-		Verify:   func(context.Context) (api.AuditResult, error) { return auditLedger(d.Layout) },
-		UI:       ui,
-		Token:    token,
-		Addr:     listener.Addr().String(),
-		Repos:    repos,
-		Version:  version,
+		Store:     d.Store,
+		Commands:  &workspaceCommands{manager: d.Workspace, broker: d.Broker, git: d.Git, journal: d.Store, harnesses: harnesses},
+		Verify:    func(context.Context) (api.AuditResult, error) { return auditLedger(d.Layout) },
+		Harnesses: func() []api.Harness { return harnesses },
+		Issues:    newIssueResolver(exec.LookPath, runCLI),
+		UI:        ui,
+		Token:     token,
+		Addr:      listener.Addr().String(),
+		Repos:     repos,
+		Version:   version,
 	})
 	if err != nil {
 		listener.Close()
