@@ -49,6 +49,8 @@ var toolClasses = map[string]toolClass{
 	"Task": classSubagent, "Agent": classSubagent,
 	// Codex app-server
 	"commandExecution": classShell, "fileChange": classWrite,
+	// The adapter's name for a command rendering it could not reduce to POSIX.
+	"commandExecution.unparsed": classUnparsedShell,
 	// ACP tool kinds
 	"execute": classShell, "edit": classWrite, "delete": classWrite, "move": classWrite,
 	"read": classRead, "search": classRead, "think": classRead, "fetch": classWeb,
@@ -88,12 +90,16 @@ func (e *Engine) Evaluate(req runtime.ApprovalRequest, ws Workspace) (runtime.De
 		case cmd == "":
 			d.Verdict, d.Reason = runtime.Escalate, "a shell request carried no command text"
 		case dialect != dialectPOSIX:
-			d.Verdict, d.Reason = runtime.Escalate, dialect+" commands are not parsed, so amase cannot show this one is safe"
+			if !denyScan(&d, cmd, ws) {
+				d.Verdict, d.Reason = runtime.Escalate, dialect+" commands are not parsed, so amase cannot show this one is safe"
+			}
 		default:
 			shellVerdict(&d, cmd, ws)
 		}
 	case classUnparsedShell:
-		d.Verdict, d.Reason = runtime.Escalate, req.Tool+" commands are not parsed, so amase cannot show this one is safe"
+		if !denyScan(&d, req.Command, ws) {
+			d.Verdict, d.Reason = runtime.Escalate, req.Tool+" commands are not parsed, so amase cannot show this one is safe"
+		}
 	case classWrite:
 		ps := pathsOf(req)
 		if len(ps) == 0 {
@@ -153,6 +159,82 @@ func shellVerdict(d *runtime.Decision, cmd string, ws Workspace) {
 	if d.Verdict != runtime.Allow {
 		d.Reason = explain(v)
 	}
+}
+
+// denyScan runs toolgate over shell text in a dialect amase does not parse
+// (PowerShell, cmd, unreducible renderings) and adopts only a deny. A POSIX
+// reading of such text can miss danger but cannot make it safe, so any other
+// verdict leaves the request escalated (SPEC 4.9, DECISION 2026-11-29).
+func denyScan(d *runtime.Decision, text string, ws Workspace) bool {
+	for _, script := range scriptCandidates(text) {
+		var probe runtime.Decision
+		shellVerdict(&probe, script, ws)
+		if probe.Verdict == runtime.Deny {
+			d.Verdict, d.Reason, d.Rules = runtime.Deny, probe.Reason, probe.Rules
+			return true
+		}
+	}
+	return false
+}
+
+// scriptCandidates returns text and, when it invokes powershell, pwsh or cmd
+// with -Command, -c or /c, the script that follows with one layer of outer
+// quoting removed: harnesses on Windows wrap every command this way.
+func scriptCandidates(text string) []string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	out := []string{text}
+	first, rest := cutWord(text)
+	base := strings.TrimSuffix(strings.ToLower(path.Base(strings.ReplaceAll(first, `\`, "/"))), ".exe")
+	if base != "powershell" && base != "pwsh" && base != "cmd" {
+		return out
+	}
+	for rest != "" {
+		var flag string
+		flag, rest = cutWord(rest)
+		switch strings.ToLower(flag) {
+		case "-command", "-c", "/c", "/k":
+			if script := unquoteOuter(strings.TrimSpace(rest)); script != "" {
+				out = append(out, script)
+			}
+			return out
+		}
+	}
+	return out
+}
+
+// cutWord splits off the first whitespace-separated word, honouring one
+// surrounding pair of single or double quotes.
+func cutWord(s string) (word, rest string) {
+	const blank = " \t"
+	s = strings.TrimLeft(s, blank)
+	if s == "" {
+		return "", ""
+	}
+	if q := s[0]; q == '\'' || q == '"' {
+		if end := strings.IndexByte(s[1:], q); end >= 0 {
+			return s[1 : end+1], strings.TrimLeft(s[end+2:], blank)
+		}
+	}
+	if i := strings.IndexAny(s, blank); i >= 0 {
+		return s[:i], strings.TrimLeft(s[i:], blank)
+	}
+	return s, ""
+}
+
+// unquoteOuter removes one enclosing pair of quotes, undoing the POSIX
+// close-escape-reopen sequence for a quote inside single quotes, and an
+// escaped double quote inside double quotes.
+func unquoteOuter(s string) string {
+	if len(s) >= 2 && s[0] == '\'' && s[len(s)-1] == '\'' {
+		return strings.ReplaceAll(s[1:len(s)-1], `'\''`, "'")
+	}
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		return strings.ReplaceAll(s[1:len(s)-1], `\"`, `"`)
+	}
+	return s
 }
 
 // explain renders findings for the model: the rule, its severity, and the fix,
