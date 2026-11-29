@@ -56,7 +56,7 @@ export function Sidebar({ wide, selected, select, newTask }: {
     <aside className="workspace-sidebar" aria-label="Tasks" id="workspace-sidebar" tabIndex={-1} aria-busy={loading && tasks.size === 0}>
       <div className={cn('pane-heading sidebar-heading', !wide && 'justify-center px-0')}>
         <h2 className={cn('font-semibold', !wide && 'sr-only')}>Tasks</h2>
-        <DisabledTooltip reason={wide ? notReadyReason : undefined} side="bottom" align="start">
+        <DisabledTooltip reason={wide ? notReadyReason : undefined} side="bottom" align="end">
           {(describedby) => (
             <Button size="sm" variant="ghost" onClick={newTask} disabled={Boolean(notReadyReason)}
               className={cn('new-task-button', !wide && 'pane-toggle')} aria-label="New task" aria-keyshortcuts="n"
