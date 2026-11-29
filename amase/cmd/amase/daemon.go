@@ -1,0 +1,163 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/its-aryansingh/amase/internal/broker"
+	"github.com/its-aryansingh/amase/internal/gitws"
+	"github.com/its-aryansingh/amase/internal/hooks"
+	"github.com/its-aryansingh/amase/internal/paths"
+	"github.com/its-aryansingh/amase/internal/policy"
+	"github.com/its-aryansingh/amase/internal/runtime"
+	"github.com/its-aryansingh/amase/internal/runtime/claude"
+	"github.com/its-aryansingh/amase/internal/store"
+	"github.com/its-aryansingh/amase/internal/workspace"
+	"github.com/its-aryansingh/toolgate/ledger"
+)
+
+const daemonShutdownTimeout = 15 * time.Second
+
+type daemonOptions struct {
+	Layout          paths.Layout
+	Policy          policy.Workspace
+	ApprovalTimeout time.Duration
+	Notify          func(broker.Pending)
+	// A nil registry uses the adapters shipped with this build.
+	Adapters map[runtime.Harness]runtime.Adapter
+}
+
+type daemon struct {
+	Layout    paths.Layout
+	Store     *store.Store
+	Workspace *workspace.Manager
+	Broker    *broker.Broker
+	Hooks     *hooks.Server
+	HookURL   string
+	Receipts  *hooks.ReceiptSet
+
+	http     *http.Server
+	httpDone chan struct{}
+	httpErr  error // published by closing httpDone
+}
+
+func availableAdapters() map[runtime.Harness]runtime.Adapter {
+	return map[runtime.Harness]runtime.Adapter{runtime.Claude: &claude.Adapter{}}
+}
+
+func newDaemon(opts daemonOptions) (_ *daemon, err error) {
+	layout := opts.Layout
+	if layout.Root == "" {
+		layout.Root, err = paths.StateDir()
+		if err != nil {
+			return nil, err
+		}
+	}
+	layout.Root, err = filepath.Abs(layout.Root)
+	if err != nil {
+		return nil, fmt.Errorf("resolve state path: %w", err)
+	}
+	if opts.Policy.Home == "" {
+		opts.Policy.Home, err = os.UserHomeDir()
+		if err != nil {
+			return nil, fmt.Errorf("resolve policy home: %w", err)
+		}
+	}
+	if opts.Adapters == nil {
+		opts.Adapters = availableAdapters()
+	}
+
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return nil, fmt.Errorf("listen for hooks: %w", err)
+	}
+	d := &daemon{Layout: layout, Receipts: hooks.NewReceiptSet()}
+	defer func() {
+		if err != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), daemonShutdownTimeout)
+			defer cancel()
+			err = errors.Join(err, listener.Close(), d.Close(ctx))
+		}
+	}()
+
+	d.Store, _, err = store.Open(store.Options{Layout: layout, Version: version})
+	if err != nil {
+		return nil, fmt.Errorf("open state: %w", err)
+	}
+	engine := policy.NewEngine()
+	d.Hooks, err = hooks.New(hooks.Options{
+		Engine: engine, Recorder: d.Store, Receipts: d.Receipts,
+		Attrition: hooks.DetectAttrition, Pinner: hooks.NewPinner(nil),
+	})
+	if err != nil {
+		return nil, err
+	}
+	d.Broker, err = broker.New(broker.Options{
+		Engine: engine, Recorder: d.Store, Receipts: d.Receipts,
+		Timeout: opts.ApprovalTimeout, Notify: opts.Notify,
+	})
+	if err != nil {
+		return nil, err
+	}
+	d.Workspace, err = workspace.New(workspace.Options{
+		Store: d.Store, Git: gitws.NewManager(layout.Worktrees(), layout.NoHooks()),
+		Broker: d.Broker, Hooks: d.Hooks, HookPort: listener.Addr().(*net.TCPAddr).Port,
+		Adapters: opts.Adapters, Policy: opts.Policy,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	d.HookURL = "http://" + listener.Addr().String()
+	d.http = &http.Server{Handler: d.Hooks.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	d.httpDone = make(chan struct{})
+	go func() {
+		defer close(d.httpDone)
+		if err := d.http.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+			d.httpErr = err
+		}
+	}()
+	return d, nil
+}
+
+// Close settles approvals and drains sessions before stopping hooks and
+// flushing the event and receipt journals. It is safe to retry after a timeout.
+func (d *daemon) Close(ctx context.Context) error {
+	var result error
+	if d.Workspace != nil {
+		if err := d.Workspace.Close(ctx); err != nil {
+			result = fmt.Errorf("close workspace: %w", err)
+		}
+	} else if d.Broker != nil {
+		d.Broker.Close()
+	}
+	if d.http != nil {
+		if err := d.http.Shutdown(ctx); err != nil {
+			result = errors.Join(result, fmt.Errorf("shutdown hooks: %w", err), d.http.Close())
+		}
+		// Shutdown (or Close) has stopped the listener and unblocked Serve.
+		<-d.httpDone
+		if d.httpErr != nil {
+			result = errors.Join(result, fmt.Errorf("serve hooks: %w", d.httpErr))
+		}
+	}
+	if d.Store != nil {
+		result = errors.Join(result, d.Store.Close(ctx))
+	}
+	return result
+}
+
+func verifyLedger(layout paths.Layout) (ledger.VerifyResult, error) {
+	f, err := os.Open(layout.Receipts())
+	if err != nil {
+		return ledger.VerifyResult{}, err
+	}
+	defer f.Close()
+	return ledger.Verify(f)
+}
