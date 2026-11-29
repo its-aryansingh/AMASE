@@ -35,7 +35,7 @@ test('detects test runners at command boundaries', () => {
 
 test('previews Windows shell commands and detects test runners on later lines', () => {
   const command = powershell + " -Command 'Set-Location calc\r\ngo test ./...'"
-  assert.equal(commandPreview(command), 'Set-Location calc')
+  assert.equal(commandPreview(command), 'go test ./...')
   assert.equal(isTestCommand(command), true)
   assert.equal(commandPreview(powershell + " -Command 'go test ./...; Write-Host '\\''Done'\\'''"),
     "go test ./...; Write-Host 'Done'")
