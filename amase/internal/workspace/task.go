@@ -79,19 +79,18 @@ func (t *task) startSession(ctx context.Context, spec TaskSpec, adapter runtime.
 		ProviderID: t.info.ProviderID, Model: event.Clip(spec.Model, 1024),
 	})
 	if hooked {
-		err = o.Hooks.Register(token, hooks.Binding{
+		regErr := o.Hooks.Register(token, hooks.Binding{
 			Repo: t.info.RepoID, Task: t.info.ID, Session: t.info.Session, Workspace: ws,
 			Turn: func() int { return int(t.current.Load()) },
 		})
-		if err == nil {
-			t.token = token
+		if regErr != nil {
+			// Even a failed binding needs a reader so Close can drain the adapter.
+			go t.run()
+			return fmt.Errorf("workspace: register session hook: %w", regErr)
 		}
+		t.token = token
 	}
-	// Even a failed binding needs a reader so Close can drain the adapter.
 	go t.run()
-	if err != nil {
-		return fmt.Errorf("workspace: register session hook: %w", err)
-	}
 	return nil
 }
 

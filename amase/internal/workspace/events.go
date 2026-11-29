@@ -114,7 +114,7 @@ func (t *task) toolCompleted(ev runtime.Event) {
 		OutputBytes: len(ev.Text), OutputSHA256: hex.EncodeToString(sum[:]), OutputPrefix: clip(ev.Text, 4<<10),
 	})
 	if kind, ok := hooks.DetectAttrition(hooks.ToolOutput{
-		CallID: ev.CallID, Tool: ev.Tool, Shell: true, Stdout: ev.Text, Raw: ev.Input,
+		CallID: ev.CallID, Tool: ev.Tool, Shell: true, Stdout: ev.Text,
 	}); ok {
 		t.emit(event.AttritionDetected, ev.Turn, event.AttritionDetectedData{CallID: callID, Kind: kind})
 	}
@@ -168,6 +168,6 @@ func clampInput(raw json.RawMessage) json.RawMessage {
 		Bytes  int    `json:"bytes"`
 		SHA256 string `json:"sha256"`
 		Prefix string `json:"prefix"`
-	}{Bytes: len(raw), SHA256: hex.EncodeToString(sum[:]), Prefix: string(raw[:min(len(raw), 4000)])})
+	}{Bytes: len(raw), SHA256: hex.EncodeToString(sum[:]), Prefix: event.Clip(string(raw), 4000)})
 	return data
 }

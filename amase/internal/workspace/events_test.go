@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/its-aryansingh/amase/internal/event"
 	"github.com/its-aryansingh/amase/internal/hooks"
@@ -251,5 +252,63 @@ func TestWaitCancellationAndInterrupt(t *testing.T) {
 	got := r.waitTurn(t, info.ID, 1)
 	if got.Status != runtime.StatusInterrupted || got.StopReason != "interrupted" {
 		t.Fatalf("Turn result = %+v", got)
+	}
+}
+
+func TestClampInputUTF8AndToolResultIgnoresInput(t *testing.T) {
+	// Start "é" at an odd offset so byte 4000 lands inside the 2-byte rune.
+	largeUTF8, _ := json.Marshal(map[string]string{"v": "x" + strings.Repeat("é", 25000)})
+	if len(largeUTF8) <= 48<<10 {
+		t.Fatalf("test fixture too small to clamp: %d bytes", len(largeUTF8))
+	}
+	adapter := scriptAdapter{harness: runtime.Codex, start: func(_ context.Context, spec runtime.SessionSpec, _ runtime.Gate) (runtime.Session, error) {
+		s := newSession(spec)
+		s.send = func(s *scriptSession, _ string) (int, error) {
+			s.emit(runtime.Event{Kind: runtime.ToolCall, CallID: "utf8-call", Tool: "execute", Input: largeUTF8})
+			s.emit(runtime.Event{
+				Kind: runtime.ToolResult, CallID: "utf8-call", Tool: "execute",
+				Input: json.RawMessage(`{"truncated":true}`), Text: "ok",
+			})
+			s.emit(runtime.Event{Kind: runtime.TurnCompleted, Status: runtime.StatusOK})
+			return s.turn, nil
+		}
+		return s, nil
+	}}
+	r := newRig(t, map[runtime.Harness]runtime.Adapter{runtime.Codex: adapter}, nil)
+	r.register(t)
+	info := r.create(t, runtime.Codex, "check utf8 clip and result attrition")
+	if got := r.waitTurn(t, info.ID, 1); got.Status != runtime.StatusOK {
+		t.Fatalf("turn = %+v", got)
+	}
+	if err := r.manager.CloseTask(r.ctx, info.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	var calls, results int
+	for _, ev := range r.recorder.taskEvents(info.ID) {
+		switch ev.Type {
+		case event.ToolRequested:
+			calls++
+			var d event.ToolRequestedData
+			decode(t, ev, &d)
+			var input struct {
+				Bytes  int    `json:"bytes"`
+				Prefix string `json:"prefix"`
+			}
+			if err := json.Unmarshal(d.Input, &input); err != nil {
+				t.Fatalf("unmarshal clamped input: %v", err)
+			}
+			if input.Bytes != len(largeUTF8) || !utf8.ValidString(input.Prefix) ||
+				strings.ContainsRune(input.Prefix, utf8.RuneError) || !strings.Contains(input.Prefix, "bytes]") {
+				t.Fatalf("bad clamped UTF-8 prefix: bytes=%d valid=%v prefix_tail=%q",
+					input.Bytes, utf8.ValidString(input.Prefix), input.Prefix[max(0, len(input.Prefix)-32):])
+			}
+		case event.ToolCompleted:
+			results++
+		case event.AttritionDetected:
+			t.Fatalf("ToolResult unexpectedly inspected Input for attrition: %+v", ev)
+		}
+	}
+	if calls != 1 || results != 1 {
+		t.Fatalf("calls=%d results=%d", calls, results)
 	}
 }
