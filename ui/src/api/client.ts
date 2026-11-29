@@ -1,7 +1,8 @@
-import { boolean, optional, shape, string, strings, unsigned } from './guards.ts'
+import { array, boolean, optional, shape, string, strings, unsigned } from './guards.ts'
 import type { Guard } from './guards.ts'
+import { isIssue } from './issue.ts'
 import { isSnapshot } from './snapshot.ts'
-import type { CompareRequest, CompareResult, HarnessInfo, Issue, RewindPerformedData, State } from './types.ts'
+import type { CompareRequest, CompareResult, CompareTaskResult, HarnessInfo, Issue, RewindPerformedData, State } from './types.ts'
 
 export interface CreateTask {
   repo: string
@@ -48,6 +49,20 @@ export class ApiError extends Error {
 const errorBody = shape<{ error: { code: string; message: string } }>({
   error: shape({ code: string, message: string }),
 })
+const harnessCatalog = shape<{ harnesses: HarnessInfo[] }>({
+  harnesses: array(shape({
+    id: string, label: string, available: boolean, agent: optional(string), version: optional(string), reason: optional(string),
+  })),
+})
+const agentResult = shape<CompareTaskResult>({
+  harness: string, agent: optional(string), task_id: optional(string), error: optional(shape({ code: string, message: string })),
+})
+const compareResult = shape<CompareResult>({
+  group: string,
+  tasks: array<CompareTaskResult>((value): value is CompareTaskResult => agentResult(value) && (
+    value.task_id !== undefined ? value.task_id.length > 0 && value.error === undefined : value.error !== undefined
+  )),
+})
 const taskResult = shape<{ task_id: string }>({ task_id: string })
 const turnResult = shape<{ turn: number }>({ turn: unsigned })
 const audit = shape<AuditResult>({ ok: boolean, records: unsigned, tip: string, error: optional(string) })
@@ -79,7 +94,13 @@ export function createApi(fetchFn: FetchLike = (input, init) => globalThis.fetch
     const response = await fetchFn(path, init)
     if (response.ok) return response
     const result = await readJSON(response)
-    if (errorBody(result)) throw new ApiError(response.status, result.error.code, result.error.message)
+    if (errorBody(result)) {
+      const { code, message } = result.error
+      const comparison = code === 'compare_failed' && compareResult(result)
+        ? { group: result.group, tasks: result.tasks }
+        : undefined
+      throw new ApiError(response.status, code, message, comparison)
+    }
     throw new ApiError(response.status, 'http_error', response.statusText || 'Request failed')
   }
 
@@ -91,12 +112,9 @@ export function createApi(fetchFn: FetchLike = (input, init) => globalThis.fetch
   }
 
   return {
-    harnesses: async () => [
-      { id: 'claude', label: 'Claude Code', available: true },
-      { id: 'codex', label: 'Codex', available: true },
-    ],
-    resolveIssue: async () => { throw new ApiError(503, 'not_ready', 'Issue resolution is unavailable.') },
-    compare: async () => { throw new ApiError(503, 'not_ready', 'Comparison is unavailable.') },
+    harnesses: async () => (await json('/api/harnesses', harnessCatalog)).harnesses,
+    resolveIssue: (url) => json('/api/issues/resolve', isIssue, { url }),
+    compare: (body) => json('/api/compare', compareResult, body),
     getState: (signal) => json('/api/state', isSnapshot, undefined, signal),
     createTask: (body) => json('/api/tasks', taskResult, body),
     sendTurn: (task, body) => json(taskPath(task) + '/turns', turnResult, body),

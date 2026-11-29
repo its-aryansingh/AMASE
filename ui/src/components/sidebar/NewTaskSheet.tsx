@@ -21,18 +21,17 @@ import { buildSubmission, harnessKey, selectedHarnesses } from './submission.ts'
 interface SheetProps {
   api: Api
   open: boolean
-  compareEnabled: boolean
   close: () => void
   created: (id: string) => void
-  compared?: (result: CompareResult) => void
+  compared: (result: CompareResult) => void
 }
 
-function TaskForm({ api, close, created, compared, compareEnabled, sending, setSending }: Omit<SheetProps, 'open'> & {
+function TaskForm({ api, close, created, compared, sending, setSending }: Omit<SheetProps, 'open'> & {
   sending: boolean
   setSending: (sending: boolean) => void
 }) {
   const repos = useStore(eligibleRepos)
-  const picker = useHarnessCatalog(api, compareEnabled)
+  const picker = useHarnessCatalog(api)
   const [repo, setRepo] = useState('')
   const [prompt, setPrompt] = useState('')
   const [issue, setIssue] = useState<Issue>()
@@ -59,7 +58,7 @@ function TaskForm({ api, close, created, compared, compareEnabled, sending, setS
         created((await api.createTask(submission.body)).task_id)
       } else {
         const result = await api.compare(submission.body)
-        if (compared && result.tasks.every((task) => task.task_id)) compared(result)
+        if (result.tasks.length > 0 && result.tasks.every((task) => task.task_id)) compared(result)
         else setOutcome(result)
       }
     } catch (error: unknown) {
@@ -96,7 +95,7 @@ function TaskForm({ api, close, created, compared, compareEnabled, sending, setS
       <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
         <Button onClick={close}>Close</Button>
         {!hasTasks && <Button onClick={() => setOutcome(undefined)}>Edit task</Button>}
-        {hasTasks && compared && <Button variant="primary" onClick={() => compared(outcome)}>Open comparison</Button>}
+        {hasTasks && <Button variant="primary" onClick={() => compared(outcome)}>Open comparison</Button>}
       </div>
     </div>
   }
@@ -108,12 +107,12 @@ function TaskForm({ api, close, created, compared, compareEnabled, sending, setS
           {repos.size === 0 && <option value="">No repositories registered</option>}
           {[...repos].map(([id, path]) => <option key={id} value={id}>{path}</option>)}
         </Field>
-        {compareEnabled && <IssueField api={api} issue={issue} prompt={prompt} onIssue={setIssue} onPrompt={setPrompt} onPending={setIssuePending} />}
+        <IssueField api={api} issue={issue} prompt={prompt} onIssue={setIssue} onPrompt={setPrompt} onPending={setIssuePending} />
         <Field as="textarea" label="Prompt" control={{
           value: prompt, onChange: (event) => setPrompt(event.target.value), rows: 4, required: true, autoFocus: true,
           placeholder: 'What should the agent work on?', className: 'resize-y',
         }} />
-        <HarnessPicker {...picker} multi={compareEnabled} />
+        <HarnessPicker {...picker} />
         <details className="task-advanced">
           <summary>Advanced</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">

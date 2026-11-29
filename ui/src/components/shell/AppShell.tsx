@@ -112,7 +112,7 @@ export function AppShell({ demo, startInCompare, api, retryVersion, helloVersion
           compare={openComparison} waitingForTask={activeMode.id !== undefined && task === undefined} />}
       <ApprovalAnnouncements />
       <Inspector api={api} open={showInspector} task={task} />
-      <NewTaskSheet open={newTaskOpen} api={api} compareEnabled={demo} close={() => setNewTaskOpen(false)} compared={(result) => {
+      <NewTaskSheet open={newTaskOpen} api={api} close={() => setNewTaskOpen(false)} compared={(result) => {
         const id = result.tasks.find((entry) => entry.task_id)?.task_id
         if (id) select(id)
         openComparison(result.group, result.tasks)

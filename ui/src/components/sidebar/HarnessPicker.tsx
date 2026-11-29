@@ -4,12 +4,11 @@ import { harnessKey } from './submission.ts'
 
 import type { Catalog } from './useHarnessCatalog.ts'
 
-export function HarnessPicker({ catalog, selected, toggle, retry, multi }: {
+export function HarnessPicker({ catalog, selected, toggle, retry }: {
   catalog: Catalog
   selected: string[]
   toggle: (key: string) => void
   retry: () => void
-  multi: boolean
 }) {
   return (
     <fieldset className="agent-picker">
@@ -24,8 +23,8 @@ export function HarnessPicker({ catalog, selected, toggle, retry, multi }: {
             const checked = selected.includes(key)
             return (
               <label className="agent-option" key={key}>
-                <input type={multi ? 'checkbox' : 'radio'} name="run-on" checked={checked}
-                  disabled={!available} aria-disabled={available && multi && (checked ? selected.length === 1 : selected.length === 4) || undefined}
+                <input type="checkbox" name="run-on" checked={checked}
+                  disabled={!available} aria-disabled={available && (checked ? selected.length === 1 : selected.length === 4) || undefined}
                   onChange={() => toggle(key)} />
                 <span className="grid min-w-0 gap-0.5"><strong>{label}</strong>
                   {(version || reason) && <span className="text-xs text-fg-2">{available ? version : reason}</span>}

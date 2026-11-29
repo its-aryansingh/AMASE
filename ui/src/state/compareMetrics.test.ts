@@ -7,7 +7,8 @@ import { initialState, project } from './projection.ts'
 
 test('detects test runners at command boundaries', () => {
   for (const command of ['go test ./...', 'pytest -q', 'npm run test', 'pnpm test', 'yarn run test', 'vitest run', 'jest',
-    'cargo test', 'mvn test', './gradlew test', 'gradle test', 'cd calc && go test', 'powershell.exe -NoProfile -Command "go test ./..."']) {
+    'cargo test', 'mvn test', './gradlew test', 'gradle test', 'cd calc && go test', '/bin/bash -lc "go test ./..."',
+    'powershell.exe -NoProfile -Command "go test ./..."']) {
     assert.equal(isTestCommand(command), true, command)
   }
   for (const command of ['go testdata', 'go testify', 'npm run test:data', 'echo go test', 'jestify', 'git status']) {

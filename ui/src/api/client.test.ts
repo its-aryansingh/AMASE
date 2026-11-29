@@ -119,3 +119,44 @@ test('encodes task and approval IDs in paths and returns diff as plain text', as
   await api.rewind('task/1 2', { to_turn: 3, phase: 'pre' })
   assert.equal(calls.at(-1)?.url, '/api/tasks/task%2F1%202/rewind')
 })
+
+test('uses live comparison routes and preserves ordered per-agent outcomes', async () => {
+  const issue = {
+    url: 'https://github.com/owner/repo/issues/42', repo: 'owner/repo', number: 42, title: 'Fix Sum', body: 'Details',
+  }
+  const catalog = [{ id: 'codex', label: 'Codex', available: true, version: 'codex 1.0' },
+    { id: 'acp', agent: 'gemini', label: 'Gemini (ACP)', available: false, reason: 'Not available in this build' }]
+  const available = { harness: 'codex', task_id: 'tsk_1' }
+  const failed = { harness: 'acp', agent: 'gemini', error: { code: 'harness_unavailable', message: 'agent is unavailable' } }
+  const { api, calls } = mockFetch((url) => {
+    if (url === '/api/harnesses') return jsonResponse(200, { harnesses: catalog })
+    if (url === '/api/issues/resolve') return jsonResponse(200, issue)
+    if (url === '/api/compare') return jsonResponse(201, { group: 'grp_1', tasks: [available, failed] })
+    throw new Error('Unexpected URL ' + url)
+  })
+  assert.deepEqual(await api.harnesses(), catalog)
+  assert.deepEqual(await api.resolveIssue(issue.url), issue)
+  const request = { repo: 'demo', prompt: 'Fix Sum', harnesses: [{ harness: 'codex' }, { harness: 'acp', agent: 'gemini' }] }
+  assert.deepEqual(await api.compare(request), { group: 'grp_1', tasks: [available, failed] })
+  assert.deepEqual(calls.map(({ url }) => url), ['/api/harnesses', '/api/issues/resolve', '/api/compare'])
+  assert.equal(calls[0]?.init?.method, undefined)
+  for (const call of calls.slice(1)) {
+    assert.equal(call.init?.credentials, 'same-origin')
+    assert.equal(call.init?.method, 'POST')
+    assert.deepEqual(call.init?.headers, { 'Content-Type': 'application/json', 'X-AMASE-CSRF': '1' })
+  }
+  assert.equal(calls[1]?.init?.body, JSON.stringify({ url: issue.url }))
+  assert.equal(calls[2]?.init?.body, JSON.stringify(request))
+
+  const allFailed = mockFetch(() => jsonResponse(400, {
+    error: { code: 'compare_failed', message: 'No agents could be started.' }, group: 'grp_2', tasks: [failed],
+  }))
+  await assert.rejects(allFailed.api.compare(request), (error) => {
+    assert.ok(error instanceof ApiError)
+    assert.equal(error.code, 'compare_failed')
+    assert.deepEqual(error.comparison, { group: 'grp_2', tasks: [failed] })
+    return true
+  })
+  const malformed = mockFetch(() => jsonResponse(201, { group: 'grp_3', tasks: [{ harness: 'codex' }] }))
+  await assert.rejects(malformed.api.compare(request), (error) => error instanceof ApiError && error.code === 'invalid_response')
+})

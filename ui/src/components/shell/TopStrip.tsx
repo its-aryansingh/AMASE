@@ -101,7 +101,7 @@ export function TopStrip({
 
   return (
     <header className="workspace-top">
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="top-start flex min-w-0 items-center">
         <Button variant="ghost" size="sm" className="pane-toggle" onClick={toggleSidebar}
           aria-label={sidebar ? 'Collapse tasks' : 'Expand tasks'} aria-expanded={sidebar} aria-controls="workspace-sidebar"
           aria-keyshortcuts="[" title="Toggle tasks ([)">
@@ -118,7 +118,7 @@ export function TopStrip({
         <div className="shell-metric"><dt>Shadow price</dt><dd className="font-mono">{usd(shadowPrice(usage))}</dd></div>
         <div className="shell-metric text-signal"><dt className="sr-only">Signals</dt><dd className="flex items-center gap-1.5"><Icon name="signal" />{count(signals)} {signals === 1 ? 'signal' : 'signals'}</dd></div>
       </dl>
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="top-actions flex shrink-0 items-center">
         <div className="shell-ledger mr-1" aria-live="polite"><Ledger api={api} retryVersion={retryVersion} helloVersion={helloVersion} /></div>
         <Button size="sm" className={cn('approval-counter', Boolean(first) && 'text-warn')} disabled={!first}
           aria-label={count(pending.length) + ' pending ' + approvalLabel} title={first ? 'Focus earliest pending approval' : 'No pending approvals'}

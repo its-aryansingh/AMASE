@@ -8,7 +8,7 @@ const storageKey = 'amase.run-on'
 export type Catalog = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; options: HarnessInfo[] }
 const noOptions: HarnessInfo[] = []
 
-export function useHarnessCatalog(api: Api, multi: boolean) {
+export function useHarnessCatalog(api: Api) {
   const [catalog, setCatalog] = useState<Catalog>({ kind: 'loading' })
   const [remembered, setRemembered] = useState<string[]>(() => {
     try {
@@ -30,15 +30,15 @@ export function useHarnessCatalog(api: Api, multi: boolean) {
 
   const options = catalog.kind === 'ready' ? catalog.options : noOptions
   const available = options.filter((option) => option.available).map(({ id, agent }) => harnessKey(id, agent))
-  const limit = multi ? 4 : 1
+  const limit = 4
   const selected = available.filter((key) => remembered.includes(key)).slice(0, limit)
   if (selected.length === 0 && available[0]) selected.push(available[0])
 
   function toggle(key: string) {
     const checked = selected.includes(key)
     if (checked && selected.length === 1) return
-    if (!checked && multi && selected.length === limit) return
-    const next = checked ? selected.filter((value) => value !== key) : multi ? [...selected, key] : [key]
+    if (!checked && selected.length === limit) return
+    const next = checked ? selected.filter((value) => value !== key) : [...selected, key]
     setRemembered(next)
     try { localStorage.setItem(storageKey, JSON.stringify(next)) } catch { /* Storage can be disabled. */ }
   }

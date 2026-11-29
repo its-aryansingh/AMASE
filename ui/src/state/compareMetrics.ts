@@ -6,7 +6,7 @@ import { turnKey } from './timeline.ts'
 const testRunner = /(?:^|&&|\|\||[;\n])\s*(?:go\s+test|pytest|(?:npm|pnpm|yarn)\s+(?:run\s+)?test|vitest|jest|cargo\s+test|mvn\s+test|(?:\.\/)?gradlew?\s+test)(?=$|[\s;&|"'])/
 
 export function isTestCommand(command: string) {
-  const shell = /^(?:pwsh|powershell|cmd|(?:\/bin\/)?(?:ba)?sh)(?:\.exe)?\s+.*?(?:-Command|\/c|-c)\s+["']?/i
+  const shell = /^(?:pwsh|powershell|cmd|(?:\/bin\/)?(?:ba)?sh)(?:\.exe)?\s+.*?(?:-Command|\/c|-l?c)\s+["']?/i
   return testRunner.test(command.trim().replace(shell, ''))
 }
 

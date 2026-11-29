@@ -26,6 +26,8 @@
     border-bottom: 1px solid var(--line);
     background: var(--bg-1);
   }
+  .top-start { gap: .625rem; }
+  .top-actions { gap: .375rem; }
   .workspace-sidebar {
     grid-area: side;
     min-width: 0;
@@ -216,5 +218,7 @@
   @media (max-width: 480px) {
     .workspace-timeline { padding-inline: .85rem; }
     .workspace-top { padding-inline: .4rem; gap: .25rem; }
+    .top-start, .top-actions { gap: .2rem; }
+    .workspace-stream { overflow: hidden; text-overflow: ellipsis; }
   }
 }

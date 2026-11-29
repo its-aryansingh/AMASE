@@ -161,7 +161,9 @@ function applyEvent(previous: AppState, event: AmaseEvent, writeTool: ToolWriter
       }), event)
     case 'UsageReported': {
       const next = { ...state, usage: addUsage(state.usage, event.data) }
-      return updateTask(next, event.task, (current) => ({ ...current, usage: addUsage(current.usage, event.data) }))
+      return updateTask(next, event.task, (current) => ({
+        ...current, model: current.model || event.data.model || undefined, usage: addUsage(current.usage, event.data),
+      }))
     }
     case 'GovernorSignal':
       return withTimeline(updateTask({ ...state, signalCount: state.signalCount + 1 }, event.task, (current) => ({

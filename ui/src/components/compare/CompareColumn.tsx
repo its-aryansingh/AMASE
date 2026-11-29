@@ -36,7 +36,7 @@ export function CompareColumn({ task, metrics, markers, api, openTask, reviewApp
         <span className="task-harness" aria-hidden="true"><Icon name={harnessIcon(task.harness)} size={20} /></span>
         <div className="min-w-0">
           <h2 className="truncate text-base font-semibold">{label}</h2>
-          {task.model && <p className="truncate font-mono text-fg-2" title={task.model}>{task.model}</p>}
+          <p className="truncate font-mono text-fg-2" title={task.model}>{task.model || 'Default model'}</p>
         </div>
         <span className="compare-status" aria-live="polite" aria-atomic="true">
           <span className="sr-only">{label} </span><Chip tone={tones[metrics.status]}>{metrics.status}</Chip>
