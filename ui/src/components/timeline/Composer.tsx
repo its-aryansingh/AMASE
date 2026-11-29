@@ -6,7 +6,8 @@ import { Icon } from '../primitives/Icon.tsx'
 import { Kbd } from '../primitives/Kbd.tsx'
 import { DisabledTooltip } from '../primitives/Tooltip.tsx'
 import { useCommandsDisabledReason } from '../shell/commandState.ts'
-import { InterruptButton, TurnControlsContext } from './TurnControls.tsx'
+import { InterruptButton } from './TurnControls.tsx'
+import { TurnControlsContext } from './turnControls.ts'
 
 export function Composer({ api, task }: { api: Api; task: ProjectedTask }) {
   const controls = useContext(TurnControlsContext)

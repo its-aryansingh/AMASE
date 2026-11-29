@@ -8,7 +8,7 @@ import type { ChipTone } from '../primitives/Chip.tsx'
 import { Icon } from '../primitives/Icon.tsx'
 import { useCommandsDisabledReason } from '../shell/commandState.ts'
 import { count, decimal, duration, harnessIcon, usd } from '../shell/format.ts'
-import { useTurnControls } from '../timeline/TurnControls.tsx'
+import { useTurnControls } from '../timeline/turnControls.ts'
 import { agentLabel } from './agentLabel.ts'
 import { useCompareDiffs } from './useCompareDiffs.ts'
 

@@ -54,18 +54,20 @@ export function createStore(snapshot?: State) {
 export type AppStore = ReturnType<typeof createStore>
 export const StoreContext = createContext<AppStore | null>(null)
 
+function createSelectedSnapshot<T>(store: AppStore, selector: (state: AppState) => T): () => T {
+  let cached: { state: AppState; selection: T } | undefined
+  return () => {
+    const state = store.getSnapshot()
+    if (cached?.state !== state) cached = { state, selection: selector(state) }
+    return cached.selection
+  }
+}
+
 export function useStore<T>(selector: (state: AppState) => T): T {
   const store = useContext(StoreContext)
   if (!store) throw new Error('A store provider is required')
 
-  const getSelectedSnapshot = useMemo(() => {
-    let cached: { state: AppState; selection: T } | undefined
-    return () => {
-      const state = store.getSnapshot()
-      if (cached?.state !== state) cached = { state, selection: selector(state) }
-      return cached.selection
-    }
-  }, [store, selector])
+  const getSelectedSnapshot = useMemo(() => createSelectedSnapshot(store, selector), [store, selector])
 
   return useSyncExternalStore(store.subscribe, getSelectedSnapshot)
 }

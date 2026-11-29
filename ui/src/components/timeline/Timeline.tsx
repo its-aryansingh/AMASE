@@ -12,7 +12,7 @@ import { findApproval, useApprovalKeys } from './approvalFocus.ts'
 import { Composer } from './Composer.tsx'
 import { EmptyState } from './EmptyState.tsx'
 import { RecoveryBanner } from './RecoveryBanner.tsx'
-import { TurnControlsContext, useTurnControls } from './TurnControls.tsx'
+import { TurnControlsContext, useTurnControls } from './turnControls.ts'
 import { TimelineEntries, TurnSection } from './TurnSection.tsx'
 import { useFollowTail } from './useFollowTail.ts'
 
