@@ -9,6 +9,9 @@ export type ApiAction =
   | 'diff'
   | 'rewind'
   | 'verify'
+  | 'harnesses'
+  | 'resolveIssue'
+  | 'compare'
 
 export const notReadyMessage =
   "Workspace commands aren't available yet — the daemon is still starting or was started read-only."
@@ -29,6 +32,12 @@ export function mapApiError(
   }
   if (error.status === 401) {
     return { message: error.message || fallback, unauthorized: true, notReady: false }
+  }
+  if (error.code === 'gh_unavailable') {
+    return { message: 'Install the GitHub CLI and run `gh auth login`, or type the prompt yourself.', unauthorized: false, notReady: false }
+  }
+  if (error.code === 'harness_unavailable') {
+    return { message: "That agent isn't available in this build.", unauthorized: false, notReady: false }
   }
   if (error.code === 'not_ready') {
     if (action === 'verify') {

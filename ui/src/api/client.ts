@@ -1,11 +1,11 @@
 import { boolean, optional, shape, string, strings, unsigned } from './guards.ts'
 import type { Guard } from './guards.ts'
 import { isSnapshot } from './snapshot.ts'
-import type { Harness, RewindPerformedData, State } from './types.ts'
+import type { CompareRequest, CompareResult, HarnessInfo, Issue, RewindPerformedData, State } from './types.ts'
 
 export interface CreateTask {
   repo: string
-  harness: Harness
+  harness: string
   agent?: string
   model?: string
   prompt: string
@@ -18,6 +18,9 @@ export interface RewindRequest { to_turn: number; phase: 'pre' }
 export interface AuditResult { ok: boolean; records: number; tip: string; error?: string }
 
 export interface Api {
+  harnesses(): Promise<HarnessInfo[]>
+  resolveIssue(url: string): Promise<Issue>
+  compare(body: CompareRequest): Promise<CompareResult>
   getState(signal?: AbortSignal): Promise<State>
   createTask(body: CreateTask): Promise<{ task_id: string }>
   sendTurn(task: string, body: { prompt: string }): Promise<{ turn: number }>
@@ -31,12 +34,14 @@ export interface Api {
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
+  readonly comparison?: CompareResult
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, comparison?: CompareResult) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.comparison = comparison
   }
 }
 
@@ -86,6 +91,12 @@ export function createApi(fetchFn: FetchLike = (input, init) => globalThis.fetch
   }
 
   return {
+    harnesses: async () => [
+      { id: 'claude', label: 'Claude Code', available: true },
+      { id: 'codex', label: 'Codex', available: true },
+    ],
+    resolveIssue: async () => { throw new ApiError(503, 'not_ready', 'Issue resolution is unavailable.') },
+    compare: async () => { throw new ApiError(503, 'not_ready', 'Comparison is unavailable.') },
     getState: (signal) => json('/api/state', isSnapshot, undefined, signal),
     createTask: (body) => json('/api/tasks', taskResult, body),
     sendTurn: (task, body) => json(taskPath(task) + '/turns', turnResult, body),

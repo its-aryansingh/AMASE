@@ -54,7 +54,7 @@ export class ScenarioWorkspace {
     return repo
   }
 
-  async create(spec: CreateTask): Promise<string> {
+  async create(spec: CreateTask & Pick<EventData['TaskCreated'], 'group' | 'issue'>): Promise<string> {
     const repo = this.state.repos.has(spec.repo)
       ? spec.repo
       : [...this.state.repos].find(([, path]) => path === spec.repo)?.[0]
@@ -65,6 +65,7 @@ export class ScenarioWorkspace {
     const branch = 'amase/' + task
     await this.emit('TaskCreated', {
       task_id: task, repo_id: repo, harness: spec.harness, agent: spec.agent, base_ref: spec.base_ref ?? 'HEAD', prompt: spec.prompt,
+      group: spec.group, issue: spec.issue,
     }, { repo, task })
     await this.emit('WorktreeCreated', { path: this.state.repos.get(repo) + '/.amase/worktrees/' + task, branch }, { repo, task })
     await this.emit('SessionStarted', {

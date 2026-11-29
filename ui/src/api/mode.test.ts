@@ -10,6 +10,9 @@ const stubFeed: Feed = { subscribe: () => () => {} }
 
 function stubApi(getState: Api['getState']): Api {
   return {
+    harnesses: async () => [],
+    resolveIssue: async () => { throw new Error('Unexpected issue request') },
+    compare: async () => { throw new Error('Unexpected compare request') },
     getState,
     createTask: async () => ({ task_id: 't1' }),
     sendTurn: async () => ({ turn: 1 }),

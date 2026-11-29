@@ -2,6 +2,7 @@ import { ApiError } from '../client.ts'
 import type { Api } from '../client.ts'
 import type { Feed } from '../feed.ts'
 import type { AmaseEvent, State, Task } from '../types.ts'
+import { demoHarnesses, resolveDemoIssue, runDemoComparison } from './compare.ts'
 import { seedEmpty } from './empty.ts'
 import { seedRecovery } from './recovery.ts'
 import { seedStress } from './stress.ts'
@@ -51,6 +52,9 @@ export function createScenarioEngine(name: ScenarioName) {
   }
 
   const api: Api = {
+    harnesses: () => run(() => demoHarnesses.map((option) => ({ ...option }))),
+    resolveIssue: (url) => run(() => resolveDemoIssue(url)),
+    compare: (spec) => run(() => runDemoComparison(workspace, spec, finishLater)),
     getState: (signal) => run(() => { signal?.throwIfAborted(); return getState() }),
     createTask: (spec) => run(async () => {
       const taskId = await workspace.create(spec)

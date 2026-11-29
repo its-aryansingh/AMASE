@@ -1,5 +1,6 @@
 import { boolean, int, nullable, optional, parsedJSON, positive, sha256, shape, string, strings, timestamp, unsigned, number } from './guards.ts'
 import type { Guard } from './guards.ts'
+import { isIssueRef } from './issue.ts'
 import type { AmaseEvent, ClippedJSON, EventData, EventType, ObservedAction, WireEvent } from './types.ts'
 
 const cava = shape<ObservedAction>({
@@ -16,7 +17,7 @@ const payload: { [Type in EventType]: Guard<EventData[Type]> } = {
   }),
   DaemonStopped: shape({ reason: string }),
   RepoRegistered: shape({ repo_id: string, path: string }),
-  TaskCreated: shape({ task_id: string, repo_id: string, harness: string, agent: optional(string), base_ref: string, prompt: string }),
+  TaskCreated: shape({ task_id: string, repo_id: string, harness: string, agent: optional(string), base_ref: string, prompt: string, group: optional(string), issue: optional(isIssueRef) }),
   WorktreeCreated: shape({ path: string, branch: string }),
   WorktreeRemoved: shape({ path: string, branch: string }),
   SessionStarted: shape({ provider_id: string, harness_version: optional(string), model: optional(string) }),

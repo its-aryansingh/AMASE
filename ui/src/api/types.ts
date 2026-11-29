@@ -1,6 +1,35 @@
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
 export type Harness = 'claude' | 'codex' | 'acp'
 
+export interface HarnessInfo {
+  id: string
+  agent?: string
+  label: string
+  available: boolean
+  version?: string
+  reason?: string
+}
+
+export interface IssueRef { url: string; repo: string; number: number; title: string }
+export interface Issue extends IssueRef { body: string }
+
+export interface HarnessSelection { harness: string; agent?: string; model?: string }
+export interface CompareRequest {
+  repo: string
+  prompt: string
+  harnesses: HarnessSelection[]
+  issue?: IssueRef
+  base_ref?: string
+  max_usd?: number
+}
+export interface CompareTaskResult {
+  harness: string
+  agent?: string
+  task_id?: string
+  error?: { code: string; message: string }
+}
+export interface CompareResult { group: string; tasks: CompareTaskResult[] }
+
 export interface Action {
   schema_version: number
   runtime: string
@@ -34,6 +63,8 @@ export interface DaemonStoppedData { reason: string }
 export interface RepoRegisteredData { repo_id: string; path: string }
 
 export interface TaskCreatedData {
+  group?: string
+  issue?: IssueRef
   task_id: string
   repo_id: string
   harness: string
@@ -215,6 +246,8 @@ export interface Turn {
 }
 
 export interface Task {
+  group?: string
+  issue?: IssueRef
   id: string
   repo_id: string
   harness: string

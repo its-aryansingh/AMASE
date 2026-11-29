@@ -102,6 +102,9 @@ function Workspace({ runtime, onUnauthorized }: { runtime: WorkspaceRuntime; onU
     }
 
     return {
+      harnesses: () => guardRead(() => api.harnesses()),
+      resolveIssue: (url) => guardRead(() => api.resolveIssue(url)),
+      compare: (body) => guardRead(() => api.compare(body)),
       getState: (signal) => guardRead(() => api.getState(signal)),
       verify: (signal) => guardRead(() => api.verify(signal)),
       diff: (task, turn, signal) => guardRead(() => api.diff(task, turn, signal)),

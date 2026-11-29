@@ -100,8 +100,8 @@ function applyEvent(previous: AppState, event: AmaseEvent, writeTool: ToolWriter
       return { ...state, repos: put(state.repos, id, path), bootRepos: put(state.bootRepos, id, path) }
     }
     case 'TaskCreated': {
-      const { task_id: id, repo_id, harness, agent, base_ref, prompt } = event.data
-      const created: ProjectedTask = { id, repo_id, harness, agent, base_ref, prompt, createdAt: event.ts, turns: [], usage: emptyUsage(), signals: 0 }
+      const { task_id: id, repo_id, harness, agent, base_ref, prompt, group, issue } = event.data
+      const created: ProjectedTask = { id, repo_id, harness, agent, base_ref, prompt, group, issue, createdAt: event.ts, turns: [], usage: emptyUsage(), signals: 0 }
       return { ...state, tasks: put(state.tasks, id, created) }
     }
     case 'WorktreeCreated':
