@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/its-aryansingh/amase/internal/runtime"
 )
@@ -33,7 +32,7 @@ type Adapter struct {
 	Model        string        // fallback when SessionSpec.Model is empty
 	Effort       string        // empty: low
 	Env          []string      // appended to the filtered parent environment
-	Stderr       io.Writer     // optional copy of child stderr
+	Stderr       io.Writer     // optional best-effort asynchronous copy of child stderr
 	Logger       *slog.Logger  // optional protocol diagnostics
 	EventBuffer  int           // zero: 256
 	StartTimeout time.Duration // zero: 30 seconds
@@ -81,10 +80,9 @@ func (a *Adapter) StartSession(ctx context.Context, spec runtime.SessionSpec, ga
 	handshake, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if err := s.conn.Initialize(handshake); err != nil {
-		kill, stop := context.WithCancel(context.Background())
-		stop()
-		_ = s.Close(kill)
-		return nil, fmt.Errorf("codex: handshake: %w%s", err, s.stderrSuffix())
+		s.startClose()
+		s.forceClose()
+		return nil, fmt.Errorf("codex: handshake: %w", err)
 	}
 	return s, nil
 }
@@ -112,36 +110,38 @@ func checkSpec(spec runtime.SessionSpec) error {
 
 // Session is a running Codex process and its app-server connection.
 type Session struct {
-	conn   *Conn
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	stdout *os.File
-	stderr *tailBuffer
-	grace  time.Duration
-	cancel context.CancelFunc
+	conn       *Conn
+	cmd        *exec.Cmd
+	stdin      io.WriteCloser
+	stdout     *os.File
+	stderrPipe *os.File
+	stderr     *tailBuffer
+	grace      time.Duration
+	cancel     context.CancelFunc
 
-	exited  chan struct{}
-	waitErr error
-	runDone chan struct{}
+	exited     chan struct{}
+	waitErr    error
+	runDone    chan struct{}
+	stderrDone chan struct{}
+	stopOnce   sync.Once
+	stopTree   func() error
+	stopErr    error
 
 	closeOnce sync.Once
+	closeDone chan struct{}
 	closeErr  error
+	forceOnce sync.Once
+	force     chan struct{}
 }
 
 var _ runtime.Session = (*Session)(nil)
 
 func (a *Adapter) spawn(exe string, args []string, spec runtime.SessionSpec, gate runtime.Gate) (*Session, error) {
 	sctx, cancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(sctx, exe, args...)
+	cmd := exec.Command(exe, args...)
 	cmd.Dir = spec.Workdir
 	cmd.Env = childEnv(os.Environ(), a.Env)
 	cmd.SysProcAttr = sysProcAttr()
-	cmd.WaitDelay = streamDrainTimeout
-	stderr := &tailBuffer{}
-	cmd.Stderr = stderr
-	if a.Stderr != nil {
-		cmd.Stderr = io.MultiWriter(stderr, a.Stderr)
-	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()
@@ -155,12 +155,22 @@ func (a *Adapter) spawn(exe string, args []string, spec runtime.SessionSpec, gat
 		return nil, fmt.Errorf("codex: stdout: %w", err)
 	}
 	cmd.Stdout = stdoutW
-	err = cmd.Start()
-	stdoutW.Close()
+	defer stdoutW.Close()
+	stderrPipe, stderrW, err := os.Pipe()
 	if err != nil {
 		cancel()
 		stdin.Close()
 		stdout.Close()
+		return nil, fmt.Errorf("codex: stderr: %w", err)
+	}
+	cmd.Stderr = stderrW
+	defer stderrW.Close()
+	stopTree, err := startProcess(cmd)
+	if err != nil {
+		cancel()
+		stdin.Close()
+		stdout.Close()
+		stderrPipe.Close()
 		return nil, fmt.Errorf("codex: start %s: %w", filepath.Base(exe), err)
 	}
 	grace := a.CloseTimeout
@@ -168,8 +178,10 @@ func (a *Adapter) spawn(exe string, args []string, spec runtime.SessionSpec, gat
 		grace = defaultCloseTimeout
 	}
 	s := &Session{
-		cmd: cmd, stdin: stdin, stdout: stdout, stderr: stderr, grace: grace, cancel: cancel,
-		exited: make(chan struct{}), runDone: make(chan struct{}),
+		cmd: cmd, stdin: stdin, stdout: stdout, stderrPipe: stderrPipe,
+		stderr: &tailBuffer{}, grace: grace, cancel: cancel, stopTree: stopTree,
+		exited: make(chan struct{}), runDone: make(chan struct{}), stderrDone: make(chan struct{}),
+		closeDone: make(chan struct{}), force: make(chan struct{}),
 		conn: NewConn(stdout, stdin, Config{
 			Workdir: spec.Workdir, Model: spec.Model, Effort: a.Effort,
 			Gate: gate, EventBuffer: a.EventBuffer, Logger: a.Logger,
@@ -177,6 +189,7 @@ func (a *Adapter) spawn(exe string, args []string, spec runtime.SessionSpec, gat
 	}
 	go func() {
 		s.waitErr = cmd.Wait()
+		s.terminateTree()
 		close(s.exited)
 	}()
 	go func() {
@@ -185,6 +198,7 @@ func (a *Adapter) spawn(exe string, args []string, spec runtime.SessionSpec, gat
 		stdout.Close()
 		close(s.runDone)
 	}()
+	go s.drainStderr(a.Stderr)
 	return s, nil
 }
 
@@ -214,15 +228,43 @@ func (s *Session) MalformedLines() uint64 { return s.conn.MalformedLines() }
 // Stderr returns the most recent 4 KiB of child stderr.
 func (s *Session) Stderr() string { return s.stderr.String() }
 
-// Close closes stdin, gives the process time to exit, and drains stdout.
-// Repeated calls return the first result.
+// Close requests shutdown and waits for cleanup or the caller's deadline.
+// Cancellation expedites termination while cleanup continues independently.
 func (s *Session) Close(ctx context.Context) error {
-	s.closeOnce.Do(func() { s.closeErr = s.shutdown(ctx) })
-	return s.closeErr
+	s.startClose()
+	select {
+	case <-s.closeDone:
+		return s.closeErr
+	default:
+	}
+	select {
+	case <-s.closeDone:
+		return s.closeErr
+	case <-ctx.Done():
+		s.forceClose()
+		return ctx.Err()
+	}
 }
 
-func (s *Session) shutdown(ctx context.Context) error {
-	_ = s.stdin.Close()
+func (s *Session) startClose() {
+	s.closeOnce.Do(func() {
+		go func() {
+			s.closeErr = s.shutdown()
+			close(s.closeDone)
+		}()
+	})
+}
+
+func (s *Session) forceClose() { s.forceOnce.Do(func() { close(s.force) }) }
+
+func (s *Session) terminateTree() error {
+	s.stopOnce.Do(func() { s.stopErr = s.stopTree() })
+	return s.stopErr
+}
+
+func (s *Session) shutdown() error {
+	defer s.cancel()
+	go s.stdin.Close()
 	grace := time.NewTimer(s.grace)
 	defer grace.Stop()
 	killed := false
@@ -233,41 +275,33 @@ func (s *Session) shutdown(ctx context.Context) error {
 		case <-s.exited:
 		case <-grace.C:
 			killed = true
-		case <-ctx.Done():
+		case <-s.force:
 			killed = true
 		}
 	}
-	if killed {
-		_ = s.cmd.Process.Kill()
-		<-s.exited
+	var result error
+	if err := s.terminateTree(); err != nil {
+		result = fmt.Errorf("codex: terminate process tree: %w", err)
 	}
 	drain := time.NewTimer(streamDrainTimeout)
 	defer drain.Stop()
-	select {
-	case <-s.runDone:
-	case <-drain.C:
-		// A grandchild can still hold the pipe. Stop Run and unblock the reader.
-		s.cancel()
-		_ = s.stdout.Close()
-		<-s.runDone
-	}
-	s.cancel()
-	if !killed && s.waitErr != nil {
-		return fmt.Errorf("codex: exited: %w%s", s.waitErr, s.stderrSuffix())
-	}
-	return nil
-}
-
-func (s *Session) stderrSuffix() string {
-	tail := strings.TrimSpace(s.Stderr())
-	if tail == "" {
-		return ""
-	}
-	if cut := len(tail) - 1024; cut > 0 {
-		for cut < len(tail) && !utf8.RuneStart(tail[cut]) {
-			cut++
+	exited, stdoutDone, stderrDone := s.exited, s.runDone, s.stderrDone
+	for exited != nil || stdoutDone != nil || stderrDone != nil {
+		select {
+		case <-exited:
+			exited = nil
+			if !killed && s.waitErr != nil {
+				result = errors.Join(result, fmt.Errorf("codex: exited: %w", s.waitErr))
+			}
+		case <-stdoutDone:
+			stdoutDone = nil
+		case <-stderrDone:
+			stderrDone = nil
+		case <-drain.C:
+			go s.stdout.Close()
+			go s.stderrPipe.Close()
+			return errors.Join(result, errors.New("codex: timed out draining app-server"))
 		}
-		tail = "…" + tail[cut:]
 	}
-	return ": stderr: " + tail
+	return result
 }

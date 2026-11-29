@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -39,7 +41,7 @@ func fakeServer(mode string) error {
 			return fmt.Errorf("inherited %s", name)
 		}
 	}
-	if mode == "silent" {
+	if mode == "silent" || mode == "descendant" {
 		time.Sleep(time.Hour)
 		return nil
 	}
@@ -90,10 +92,23 @@ func fakeServer(mode string) error {
 		fmt.Fprintln(os.Stdout, strings.Replace(goodThread, `"untrusted"`, `"never"`, 1))
 		return nil
 	}
+	if mode == "rpc-error" {
+		fmt.Fprintln(os.Stdout, `{"id":2,"error":{"code":-32602,"message":"private handshake diagnostic"}}`)
+		return nil
+	}
+	if mode == "spawn-descendant" {
+		if err := spawnDescendant(); err != nil {
+			return err
+		}
+	}
 	fmt.Fprintln(os.Stdout, goodThread)
-	if mode == "hang" {
+	if mode == "hang" || mode == "spawn-descendant" {
 		time.Sleep(time.Hour)
 		return nil
+	}
+	if mode == "exit-error" {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		return errors.New("private process diagnostic")
 	}
 	raw, err = next("3", "turn/start")
 	if err != nil {
@@ -119,6 +134,20 @@ func fakeServer(mode string) error {
 	return nil
 }
 
+func spawnDescendant() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	child := exec.Command(exe, "app-server")
+	child.Env = append(os.Environ(), childMode+"=descendant")
+	child.Stdout, child.Stderr = os.Stdout, os.Stderr
+	if err := child.Start(); err != nil {
+		return err
+	}
+	return os.WriteFile("descendant.pid", []byte(strconv.Itoa(child.Process.Pid)), 0o600)
+}
+
 func processCase(t *testing.T, mode, model string) (*Adapter, runtime.SessionSpec) {
 	t.Helper()
 	exe, err := os.Executable()
@@ -139,7 +168,14 @@ func TestProcessIgnoresExpiredStartContextAndDrainsOnClose(t *testing.T) {
 			t.Setenv("CLAUDE_CODE_SESSION_ID", "parent")
 			a, spec := processCase(t, mode, "fallback-model")
 			var stderr bytes.Buffer
-			a.Stderr = &stderr
+			mirrored := make(chan struct{})
+			a.Stderr = writerFunc(func(p []byte) (int, error) {
+				n, err := stderr.Write(p)
+				if stderr.Len() == 4612 {
+					close(mirrored)
+				}
+				return n, err
+			})
 			if mode == "drain" {
 				a.Model, spec.Model = "unused-model", "fallback-model"
 			}
@@ -172,6 +208,9 @@ func TestProcessIgnoresExpiredStartContextAndDrainsOnClose(t *testing.T) {
 			if want := []runtime.EventKind{runtime.TurnStarted, runtime.UsageEvent, runtime.TurnCompleted}; !reflect.DeepEqual(kinds, want) {
 				t.Fatalf("events = %v, want %v", kinds, want)
 			}
+			mirrorCtx, stopMirror := context.WithTimeout(t.Context(), 2*time.Second)
+			defer stopMirror()
+			await(t, mirrorCtx, mirrored)
 			if s.MalformedLines() != 1 || len(s.Stderr()) != 4096 ||
 				!strings.HasSuffix(s.Stderr(), "stderr tail\n") || stderr.Len() != 4612 {
 				t.Fatalf("malformed=%d stderr tail=%d mirrored stderr=%d", s.MalformedLines(), len(s.Stderr()), stderr.Len())
@@ -206,7 +245,14 @@ func TestProcessStartFailures(t *testing.T) {
 	t.Run("unguarded thread", func(t *testing.T) {
 		a, spec := processCase(t, "reject", "")
 		s, err := a.Start(t.Context(), spec, nil)
-		if s != nil || err == nil || !strings.Contains(err.Error(), "approvalPolicy") || !strings.Contains(err.Error(), "stderr tail") {
+		if s != nil || err == nil || !strings.Contains(err.Error(), "approvalPolicy") || strings.Contains(err.Error(), "stderr tail") {
+			t.Fatalf("Start = %v, %v", s, err)
+		}
+	})
+	t.Run("RPC error diagnostics", func(t *testing.T) {
+		a, spec := processCase(t, "rpc-error", "")
+		s, err := a.Start(t.Context(), spec, nil)
+		if s != nil || err == nil || !strings.Contains(err.Error(), "-32602") || strings.Contains(err.Error(), "private") {
 			t.Fatalf("Start = %v, %v", s, err)
 		}
 	})
@@ -218,6 +264,55 @@ func TestProcessStartFailures(t *testing.T) {
 			t.Fatalf("Start = %v, %v", s, err)
 		}
 	})
+}
+
+func TestProcessExitErrorKeepsStderrForExplicitDiagnostics(t *testing.T) {
+	a, spec := processCase(t, "exit-error", "")
+	s, err := a.StartSession(t.Context(), spec, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Close(t.Context())
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || strings.Contains(err.Error(), "private") ||
+		!strings.Contains(s.Stderr(), "private process diagnostic") {
+		t.Fatalf("Close = %v, diagnostic available = %t", err, strings.Contains(s.Stderr(), "private"))
+	}
+}
+
+func TestProcessCloseWithBlockedStderrMirror(t *testing.T) {
+	a, spec := processCase(t, "hang", "")
+	a.CloseTimeout = 10 * time.Second
+	entered, release, returned := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	a.Stderr = writerFunc(func([]byte) (int, error) {
+		close(entered)
+		<-release
+		close(returned)
+		return 0, io.ErrClosedPipe
+	})
+	defer closeRelease(release)
+	s, err := a.StartSession(t.Context(), spec, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithTimeout(t.Context(), 4*time.Second)
+	defer stop()
+	await(t, ctx, entered)
+	longWait := make(chan error, 1)
+	go func() { longWait <- s.Close(ctx) }()
+	short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	if err := s.Close(short); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Close(short) = %v", err)
+	}
+	if err := await(t, ctx, longWait); err != nil {
+		t.Fatalf("Close(long) = %v", err)
+	}
+	if !strings.HasSuffix(s.Stderr(), "stderr tail\n") {
+		t.Fatal("blocked mirror prevented stderr capture")
+	}
+	close(release)
+	await(t, ctx, returned)
 }
 
 func TestSessionSpecValidation(t *testing.T) {
