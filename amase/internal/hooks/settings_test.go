@@ -80,14 +80,23 @@ func TestGenerateRejectsLongTimeouts(t *testing.T) {
 		{Token: testToken, Port: 7337, PreToolUseTimeout: 3600000},
 		{Token: testToken, Port: 7337, Timeout: 3600000},
 		{Token: testToken, Port: 7337, PreToolUseTimeout: MaxTimeout + 1},
+		{Token: testToken, Port: 7337, Timeout: MaxTimeout + 1},
 		{Token: testToken, Port: 7337, PreToolUseTimeout: -1},
+		{Token: testToken, Port: 7337, Timeout: -1},
 	} {
 		if b, err := Generate(c); err == nil {
 			t.Errorf("Generate(%+v) accepted it:\n%s", c, b)
 		}
 	}
-	if _, err := Generate(Config{Token: testToken, Port: 7337, PreToolUseTimeout: MaxTimeout, Timeout: 1}); err != nil {
-		t.Errorf("Generate rejected the boundary timeouts: %v", err)
+	for _, valid := range []Config{
+		{Token: testToken, Port: 7337, PreToolUseTimeout: 1, Timeout: 1},
+		{Token: testToken, Port: 7337, PreToolUseTimeout: MaxTimeout, Timeout: 1},
+		{Token: testToken, Port: 7337, PreToolUseTimeout: 1, Timeout: MaxTimeout},
+		{Token: testToken, Port: 7337, PreToolUseTimeout: MaxTimeout, Timeout: MaxTimeout},
+	} {
+		if _, err := Generate(valid); err != nil {
+			t.Errorf("Generate(%+v) rejected valid boundary timeouts: %v", valid, err)
+		}
 	}
 }
 
@@ -124,6 +133,32 @@ func TestCheckSettings(t *testing.T) {
 		}
 		if err := CheckSettings([]byte(raw)); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestCheckSettingsTimeoutBoundaries(t *testing.T) {
+	golden := string(goldenSettings(t, "7337"))
+	firstTimeout := `"timeout": 5`
+	lastIdx := strings.LastIndex(golden, firstTimeout)
+	for name, raw := range map[string]string{
+		"PreToolUse timeout 61": strings.Replace(golden, firstTimeout, `"timeout": 61`, 1),
+		"PreToolUse timeout 0":  strings.Replace(golden, firstTimeout, `"timeout": 0`, 1),
+		"PreToolUse timeout -1": strings.Replace(golden, firstTimeout, `"timeout": -1`, 1),
+		"Stop timeout 61":       golden[:lastIdx] + `"timeout": 61` + golden[lastIdx+len(firstTimeout):],
+		"Stop timeout 0":        golden[:lastIdx] + `"timeout": 0` + golden[lastIdx+len(firstTimeout):],
+		"Stop timeout -1":       golden[:lastIdx] + `"timeout": -1` + golden[lastIdx+len(firstTimeout):],
+	} {
+		if err := CheckSettings([]byte(raw)); err == nil {
+			t.Errorf("%s: accepted, want error", name)
+		}
+	}
+	for name, raw := range map[string]string{
+		"all timeout 1":  strings.ReplaceAll(golden, firstTimeout, `"timeout": 1`),
+		"all timeout 60": strings.ReplaceAll(golden, firstTimeout, `"timeout": 60`),
+	} {
+		if err := CheckSettings([]byte(raw)); err != nil {
+			t.Errorf("%s: rejected valid boundary: %v", name, err)
 		}
 	}
 }
