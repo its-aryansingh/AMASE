@@ -1,14 +1,8 @@
+import { isTestCommand } from '../lib/compareCommand.ts'
 import type { DiffFile } from '../lib/diff.ts'
 import type { AppState, ProjectedTask } from './model.ts'
-import { cacheHitPercent, taskChip } from './selectors.ts'
+import { cacheHitPercent, taskChip, totalInputTokens } from './selectors.ts'
 import { turnKey } from './timeline.ts'
-
-const testRunner = /(?:^|&&|\|\||[;\n])\s*(?:go\s+test|pytest|(?:npm|pnpm|yarn)\s+(?:run\s+)?test|vitest|jest|cargo\s+test|mvn\s+test|(?:\.\/)?gradlew?\s+test)(?=$|[\s;&|"'])/
-
-export function isTestCommand(command: string) {
-  const shell = /^(?:pwsh|powershell|cmd|(?:\/bin\/)?(?:ba)?sh)(?:\.exe)?\s+.*?(?:-Command|\/c|-l?c)\s+["']?/i
-  return testRunner.test(command.trim().replace(shell, ''))
-}
 
 export type ChangedFile = { path: string; added: number; removed: number }
 
@@ -38,7 +32,7 @@ export function compareMetrics(task: ProjectedTask, state: AppState, now: number
   const tools = { requested: 0, allowed: 0, denied: 0, human: 0, ungated: 0 }
   const starts = new Map<string, number>()
   const ends = new Map<string, number>()
-  let lastTest: { command: string; exitCode: number; seq: number } | undefined
+  let lastTest: { command: string; exitCode?: number; isError: boolean; seq: number } | undefined
   let assistant = ''
   for (const item of state.timelines.get(task.id) ?? []) {
     if (item.kind === 'event') {
@@ -66,8 +60,9 @@ export function compareMetrics(task: ProjectedTask, state: AppState, now: number
       : commandText(input)
     const knownCommand = approvals.findLast((approval) => approval?.command)?.command ?? command
     const seq = tool.resultSeq ?? item.seq
-    if (knownCommand && tool.result?.exit_code !== undefined && isTestCommand(knownCommand) && seq > (lastTest?.seq ?? -1)) {
-      lastTest = { command: knownCommand, exitCode: tool.result.exit_code, seq }
+    if (knownCommand && tool.result && isTestCommand(knownCommand) && seq > (lastTest?.seq ?? -1)) {
+      const { exit_code: exitCode, is_error: isError } = tool.result
+      lastTest = { command: knownCommand, exitCode, isError: exitCode === undefined ? isError : exitCode !== 0, seq }
     }
   }
   let durationMs = 0
@@ -75,7 +70,8 @@ export function compareMetrics(task: ProjectedTask, state: AppState, now: number
     const key = turnKey(turn.session, turn.n)
     const start = starts.get(key)
     const end = turn.status === 'running' ? now : ends.get(key)
-    durationMs += turn.duration_ms ?? (start !== undefined && end !== undefined ? Math.max(0, end - start) : 0)
+    const elapsed = start !== undefined && end !== undefined ? Math.max(0, end - start) : 0
+    durationMs += turn.status === 'running' ? elapsed : (turn.duration_ms ?? elapsed)
   }
   const pending = [...state.approvals.values()].find((approval) => approval.task === task.id && approval.state === 'pending')
   const last = task.turns.at(-1)
@@ -88,8 +84,9 @@ export function compareMetrics(task: ProjectedTask, state: AppState, now: number
   return {
     status, turns: task.turns.length, durationMs, tools, assistant, pending, running: last?.status === 'running',
     finished: last?.status === 'ok' || last?.status === 'error',
-    tokens: { input: usage.input, output: usage.output, cacheHitPct: cacheHitPercent(usage) },
-    shadowUsd: usage.cost_usd, lastTest,
+    tokens: { input: totalInputTokens(usage), output: usage.output, cacheHitPct: cacheHitPercent(usage) },
+    shadowUsd: task.turns.some((turn) => (turn.cost_usd ?? 0) > 0) ? usage.cost_usd : undefined,
+    lastTest,
   }
 }
 
@@ -99,11 +96,12 @@ export function bestValue(metrics: ReadonlyMap<string, CompareMetrics>) {
   const finished = [...metrics].filter(([, data]) => data.finished)
   const markers = new Map<string, ValueMarker[]>()
   if (finished.length < 2) return markers
-  const cost = Math.min(...finished.map(([, data]) => data.shadowUsd))
+  const reportedCosts = finished.flatMap(([, data]) => data.shadowUsd === undefined ? [] : [data.shadowUsd])
+  const cost = reportedCosts.length >= 2 ? Math.min(...reportedCosts) : undefined
   const steps = Math.min(...finished.map(([, data]) => data.tools.requested))
   for (const [id, data] of finished) {
     const labels: ValueMarker[] = []
-    if (data.shadowUsd === cost) labels.push('lowest cost')
+    if (cost !== undefined && data.shadowUsd === cost) labels.push('lowest cost')
     if (data.tools.requested === steps) labels.push('fewest steps')
     if (data.lastTest?.exitCode === 0) labels.push('exit 0')
     markers.set(id, labels)

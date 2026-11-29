@@ -1,7 +1,7 @@
 import type { Api } from '../../api/client.ts'
 import { cn } from '../../lib/cn.ts'
 import type { ProjectedApproval } from '../../state/model.ts'
-import { cacheHitPercent, pendingApprovals, shadowPrice } from '../../state/selectors.ts'
+import { cacheHitPercent, pendingApprovals, shadowPrice, totalInputTokens } from '../../state/selectors.ts'
 import { useStore } from '../../state/store.ts'
 import { Button } from '../primitives/Button.tsx'
 import { Chip } from '../primitives/Chip.tsx'
@@ -113,7 +113,7 @@ export function TopStrip({
         </Chip>
       </div>
       <dl className="shell-metrics items-center gap-5 text-xs">
-        <div className="shell-metric"><dt>Tokens in/out</dt><dd className="font-mono">{count(usage.input)} / {count(usage.output)}</dd></div>
+        <div className="shell-metric"><dt>Tokens in/out</dt><dd className="font-mono">{count(totalInputTokens(usage))} / {count(usage.output)}</dd></div>
         <div className="shell-metric"><dt>Cache hit</dt><dd className="font-mono">{decimal(cacheHitPercent(usage))}%</dd></div>
         <div className="shell-metric"><dt>Shadow price</dt><dd className="font-mono">{usd(shadowPrice(usage))}</dd></div>
         <div className="shell-metric text-signal"><dt className="sr-only">Signals</dt><dd className="flex items-center gap-1.5"><Icon name="signal" />{count(signals)} {signals === 1 ? 'signal' : 'signals'}</dd></div>

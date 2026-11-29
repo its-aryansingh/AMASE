@@ -1,4 +1,5 @@
 import type { Api } from '../../api/client.ts'
+import { commandPreview } from '../../lib/compareCommand.ts'
 import type { CompareMetrics, ValueMarker } from '../../state/compareMetrics.ts'
 import type { ProjectedApproval, ProjectedTask } from '../../state/model.ts'
 import { Button } from '../primitives/Button.tsx'
@@ -48,7 +49,10 @@ export function CompareColumn({ task, metrics, markers, api, openTask, reviewApp
         <div><dt>Duration</dt><dd>{duration(metrics.durationMs)}</dd></div>
         <div><dt>Tokens in / out</dt><dd>{count(tokens.input)} / {count(tokens.output)}</dd></div>
         <div><dt>Cache hit</dt><dd>{decimal(tokens.cacheHitPct)}%</dd></div>
-        <div><dt>Shadow price</dt><dd>{usd(metrics.shadowUsd)}</dd></div>
+        <div><dt>Shadow price</dt>{metrics.shadowUsd === undefined
+          ? <dd className="text-fg-2" title={label + ' does not report a price'}>not reported</dd>
+          : <dd>{usd(metrics.shadowUsd)}</dd>}
+        </div>
       </dl>
       {markers.length > 0 && <ul className="compare-markers" aria-label="Comparison markers">
         {markers.map((marker) => <li key={marker}><Chip tone={marker === 'exit 0' ? 'ok' : 'info'}>{marker}</Chip></li>)}
@@ -65,8 +69,10 @@ export function CompareColumn({ task, metrics, markers, api, openTask, reviewApp
       <section className="compare-section">
         <h3>Last test run</h3>
         {lastTest ? <div className="compare-test">
-          <code className="truncate" title={lastTest.command}>{lastTest.command}</code>
-          <Chip tone={lastTest.exitCode === 0 ? 'ok' : 'deny'}>exit {lastTest.exitCode}</Chip>
+          <code className="min-w-0 truncate font-mono" title={lastTest.command}>{commandPreview(lastTest.command)}</code>
+          <Chip tone={lastTest.isError ? 'deny' : 'ok'} title={lastTest.exitCode === undefined ? 'exit code not reported by ' + label : undefined}>
+            {lastTest.exitCode === undefined ? (lastTest.isError ? 'error' : 'ok') : 'exit ' + lastTest.exitCode}
+          </Chip>
         </div> : <p className="text-fg-2">No test run yet</p>}
       </section>
       <section className="compare-section">

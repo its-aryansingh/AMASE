@@ -22,8 +22,14 @@ export function taskChip(state: AppState, task: ProjectedTask): TaskChip {
   return turn.status === 'ok' ? 'Green' : 'Idle'
 }
 
-export function cacheHitPercent(usage: Pick<Usage, 'cache_read' | 'cache_write' | 'input'>): number {
-  const total = usage.cache_read + usage.cache_write + usage.input
+type InputUsage = Pick<Usage, 'cache_read' | 'cache_write' | 'input'>
+
+export function totalInputTokens(usage: InputUsage): number {
+  return usage.input + usage.cache_read + usage.cache_write
+}
+
+export function cacheHitPercent(usage: InputUsage): number {
+  const total = totalInputTokens(usage)
   return total === 0 ? 0 : (usage.cache_read / total) * 100
 }
 
