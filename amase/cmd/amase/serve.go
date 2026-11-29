@@ -33,6 +33,7 @@ type serveOptions struct {
 	addr            string
 	policy          policy.Workspace
 	approvalTimeout time.Duration
+	otel            otelOptions
 }
 
 type serveDeps struct {
@@ -62,7 +63,7 @@ func parseServe(args []string, help io.Writer) (serveOptions, error) {
 		fs.SetOutput(help)
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := opts.otel.parseFlags(fs, args); err != nil {
 		return opts, err
 	}
 	switch {
@@ -131,22 +132,22 @@ func serveWithDeps(args []string, stdout, stderr io.Writer, deps serveDeps) int 
 		return exitUsage
 	}
 
-	d, err := newDaemon(daemonOptions{
+	d, err := opts.otel.openDaemon(daemonOptions{
 		Policy: opts.policy, ApprovalTimeout: opts.approvalTimeout, Adapters: deps.adapters,
-	})
+	}, &stdout, stderr, warn)
 	if err != nil {
 		listener.Close()
 		warn("%s", runLine(err.Error()))
 		return exitCheck
 	}
-	reportRecovery(d, log, warn)
+	reportRecovery(d.daemon, log, warn)
 	closeDaemon := func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), daemonShutdownTimeout)
 		defer cancel()
 		return d.Close(ctx)
 	}
 
-	repos, interrupted, err := registerServeRepos(d, opts.repos, deps.signals)
+	repos, interrupted, err := registerServeRepos(d.daemon, opts.repos, deps.signals)
 	if interrupted || err != nil {
 		listener.Close()
 		code := exitOK

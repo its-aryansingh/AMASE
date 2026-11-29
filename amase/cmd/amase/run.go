@@ -30,6 +30,7 @@ type runOptions struct {
 	timeout         time.Duration
 	approvalTimeout time.Duration
 	cleanup         bool
+	otel            otelOptions
 }
 
 func parseRun(args []string, adapters map[runtime.Harness]runtime.Adapter, help io.Writer) (runOptions, error) {
@@ -54,7 +55,7 @@ func parseRun(args []string, adapters map[runtime.Harness]runtime.Adapter, help 
 		fs.SetOutput(help)
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := opts.otel.parseFlags(fs, args); err != nil {
 		return opts, err
 	}
 	switch {
@@ -159,15 +160,15 @@ func runWithDeps(args []string, stdout, stderr io.Writer, deps runDeps) int {
 	go watchRunSignals(ctx, deps.signals, interrupt, cancel)
 
 	prompter := runPrompter{input: deps.stdin, ready: make(chan struct{}, 1), print: warn}
-	d, err := newDaemon(daemonOptions{
+	d, err := opts.otel.openDaemon(daemonOptions{
 		Policy: opts.policy, ApprovalTimeout: opts.approvalTimeout,
 		Notify: prompter.enqueue, Adapters: adapters,
-	})
+	}, &stdout, stderr, warn)
 	if err != nil {
 		warn("amase run: %s", runLine(err.Error()))
 		return exitCheck
 	}
-	reportRecovery(d, log, func(f string, args ...any) { warn("amase run: "+f, args...) })
+	reportRecovery(d.daemon, log, func(f string, args ...any) { warn("amase run: "+f, args...) })
 
 	events, stopEvents := d.Store.Subscribe(d.Store.LastSeq())
 	defer stopEvents()
