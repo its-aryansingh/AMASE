@@ -57,8 +57,22 @@ func TestSplitSessionAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	output := text.String()
-	for _, want := range []string{"After signal 57.0% | random-cut baseline 49.9%", "First signal repeat_call on line 10",
-		"Passing tests do not prove a correct patch", "Cache prefix break", "Cache ttl expiry", PricingAsOf} {
+	for _, want := range []string{
+		"Rate source: Anthropic API list prices as of " + PricingAsOf + " (" + PricingSource + ")",
+		"7066 billed tokens (MEASURED) | $0.008880 (MODELED) | 6 tool calls (MEASURED) | 0 tool errors (MEASURED)",
+		"Skipped 1 malformed lines (MEASURED)",
+		"After signal 57.0% (MEASURED) | random-cut baseline 49.9% (MODELED) | 4026 tokens (MEASURED) | $0.003390 (MODELED)",
+		"First signal repeat_call on line 10 (MEASURED)",
+		"Termination-lag tail after test result on line 16 (MEASURED) | 1008 tokens (MEASURED) | $0.001290 (MODELED)",
+		"Cache prefix break on line 9 (MEASURED) | 1000 rewritten tokens (MEASURED) | estimate $0.003450 (MODELED)",
+		"Cache prefix break | 1 events (MEASURED) | extra cost estimate $0.003450 (MODELED)",
+		"Cache ttl expiry | 1 events (MEASURED) | extra cost estimate $0.001150 (MODELED)",
+		"1 transcripts (MEASURED) | 1 with a signal (MEASURED) | 7066 billed tokens (MEASURED) | $0.008880 (MODELED)",
+		"Mean after signal 57.0% (MEASURED) | mean random-cut baseline 49.9% (MODELED) | median after signal 57.0% (MEASURED)",
+		"After signals 4026 tokens (MEASURED) | $0.003390 (MODELED)",
+		"Termination-lag tails 1008 tokens (MEASURED) | $0.001290 (MODELED)",
+		"Passing tests do not prove a correct patch",
+	} {
 		if !strings.Contains(output, want) {
 			t.Errorf("text missing %q:\n%s", want, output)
 		}
@@ -110,6 +124,28 @@ func TestJSONUnknownPricingAndEmptyReport(t *testing.T) {
 	} {
 		if got := string(fields[key]); got != want {
 			t.Errorf("JSON %s = %q, want %q", key, got, want)
+		}
+	}
+
+	var text bytes.Buffer
+	if err := WriteText(&text, AuditReport{
+		SchemaVersion:  1,
+		PricingAsOf:    PricingAsOf,
+		Interpretation: Interpretation,
+		Summary:        summary,
+		Reports:        []Report{r},
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+	unpricedText := text.String()
+	for _, want := range []string{
+		PricingAsOf,
+		PricingSource,
+		"9 billed tokens (MEASURED) | unpriced | 0 tool calls (MEASURED) | 0 tool errors (MEASURED)",
+		"Mean after signal n/a | mean random-cut baseline n/a | median after signal n/a",
+	} {
+		if !strings.Contains(unpricedText, want) {
+			t.Errorf("unpriced text missing %q:\n%s", want, unpricedText)
 		}
 	}
 }

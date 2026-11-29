@@ -1,8 +1,11 @@
 package waste
 
 // PricingAsOf dates the standard global Anthropic API list rates.
-// https://platform.claude.com/docs/en/about-claude/pricing
-const PricingAsOf = "2026-11-29"
+// PricingSource cites the published Anthropic API pricing table.
+const (
+	PricingAsOf   = "2026-11-29"
+	PricingSource = "https://platform.claude.com/docs/en/about-claude/pricing"
+)
 
 type price struct{ input, output, write5m, write1h, read float64 }
 
