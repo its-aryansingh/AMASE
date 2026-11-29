@@ -1,0 +1,188 @@
+package waste
+
+import (
+	"encoding/json"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/its-aryansingh/toolgate/guard"
+)
+
+func inspectShell(source string) (test, mutation bool) {
+	script := guard.ParseShell(source)
+	// A trailing command, pipeline, or background job can mask a test's
+	// status. Only use simple foreground tests, optionally after setup.
+	test = !script.Partial && len(script.Commands) > 0
+	// ParseShell flattens conditional separators. A successful OR-list could
+	// skip the test, so require unambiguous setup for multi-command inputs.
+	if len(script.Commands) > 1 && strings.Contains(source, "||") {
+		test = false
+	}
+	for i, command := range script.Commands {
+		name, args := executable(command)
+		mutation = mutation || shellWrites(name, args, command)
+		if command.Background || command.Nested || command.Depth > 0 || command.PipeFrom || command.PipeTo {
+			test = false
+		}
+		if i == len(script.Commands)-1 {
+			test = test && isTestCommand(name, args)
+		} else {
+			test = test && (name == "cd" || name == "export" ||
+				(len(command.Words) == 0 && len(command.Assignments) > 0))
+		}
+	}
+	return test, mutation
+}
+
+func executable(command guard.Command) (string, []string) {
+	if !command.Resolvable() {
+		return "", nil
+	}
+	name, args := command.Base(), command.Args()
+	// Unwrap common launchers without interpreting shell expansion.
+	for name == "env" || name == "command" || name == "npx" || name == "uv" {
+		switch name {
+		case "env":
+			for len(args) > 0 && strings.Contains(args[0], "=") && !strings.HasPrefix(args[0], "-") {
+				args = args[1:]
+			}
+		case "uv":
+			if len(args) == 0 || args[0] != "run" {
+				return name, args
+			}
+			args = args[1:]
+		}
+		if len(args) > 0 && (args[0] == "--" || (name == "npx" && args[0] == "--no-install")) {
+			args = args[1:]
+		}
+		if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+			return "", nil
+		}
+		name, args = args[0], args[1:]
+	}
+	return strings.TrimSuffix(path.Base(name), ".exe"), args
+}
+
+func isTestCommand(name string, args []string) bool {
+	for _, arg := range args {
+		switch arg {
+		case "--help", "-h", "--version", "--collect-only", "--collectonly", "--listTests", "--no-run", "--dry-run":
+			return false
+		}
+	}
+	switch name {
+	case "pytest", "jest":
+		return true
+	case "vitest":
+		return len(args) == 0 || args[0] != "list"
+	case "python", "python3", "py":
+		return len(args) >= 2 && args[0] == "-m" && args[1] == "pytest"
+	case "go", "npm", "pnpm", "yarn", "cargo", "mvn", "mvnw", "gradle", "gradlew", "make", "dotnet":
+		return len(args) > 0 && (args[0] == "test" ||
+			((name == "npm" || name == "pnpm" || name == "yarn") &&
+				len(args) > 1 && (args[0] == "run" || args[0] == "run-script") && args[1] == "test"))
+	default:
+		return false
+	}
+}
+
+func shellWrites(name string, args []string, command guard.Command) bool {
+	for _, redirect := range command.Redirects {
+		if redirect.Writes() && redirect.Target.Literal != "/dev/null" && redirect.Target.Literal != "NUL" {
+			return true
+		}
+	}
+	switch name {
+	case "apply_patch", "cp", "mv", "rm", "rmdir", "mkdir", "touch", "install", "ln", "truncate",
+		"chmod", "chown", "patch", "tee", "Set-Content", "Add-Content", "Remove-Item", "Move-Item",
+		"Copy-Item", "New-Item", "Out-File":
+		return true
+	case "sed":
+		for _, arg := range args {
+			if strings.HasPrefix(arg, "-i") || strings.HasPrefix(arg, "--in-place") {
+				return true
+			}
+		}
+	case "gofmt":
+		return command.HasFlag("-w")
+	case "go":
+		return len(args) > 0 && args[0] == "fmt"
+	case "prettier":
+		return slices.Contains(args, "--write")
+	case "git":
+		return len(args) > 0 && slices.Contains([]string{
+			"apply", "checkout", "cherry-pick", "clean", "merge", "mv", "rebase", "reset",
+			"restore", "revert", "rm", "stash", "switch",
+		}, args[0])
+	}
+	return false
+}
+
+var bashExitLine = regexp.MustCompile(`(?im)^\s*(?:command\s+)?(?:exit(?:ed with)?(?:\s+exit)?\s+code|exit status)\s*:?\s*([0-9]+)\b`)
+
+type testOutcome uint8
+
+const (
+	testUnknown testOutcome = iota
+	testPassed
+	testFailed
+)
+
+func bashTestOutcome(content, metadata json.RawMessage, toolError *bool) testOutcome {
+	var details struct {
+		Interrupted      bool   `json:"interrupted"`
+		ExitCode         *int   `json:"exitCode"`
+		BackgroundTaskID string `json:"backgroundTaskId"`
+	}
+	isError := toolError != nil && *toolError
+	if json.Unmarshal(metadata, &details) == nil {
+		if details.Interrupted || details.BackgroundTaskID != "" {
+			return testUnknown
+		}
+		if details.ExitCode != nil {
+			if isError || *details.ExitCode != 0 {
+				return testFailed
+			}
+			return testPassed
+		}
+	}
+	if isError || bashFailure(content) {
+		return testFailed
+	}
+	if toolError != nil || (len(content) > 0 && string(content) != "null") {
+		return testPassed
+	}
+	return testUnknown
+}
+
+// Only inspect Bash test output for an explicit nonzero status. Tool error
+// accounting uses the structured is_error flag independently of this hint.
+func bashFailure(raw json.RawMessage) bool {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return nonzeroExit(text)
+	}
+	var blocks []struct {
+		Kind string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &blocks) == nil {
+		for _, block := range blocks {
+			if block.Kind == "text" && nonzeroExit(block.Text) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func nonzeroExit(text string) bool {
+	for _, match := range bashExitLine.FindAllStringSubmatch(text, -1) {
+		if strings.TrimLeft(match[1], "0") != "" {
+			return true
+		}
+	}
+	return false
+}

@@ -1,0 +1,81 @@
+package waste
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestShellRecognition(t *testing.T) {
+	for _, tc := range []struct {
+		source         string
+		test, mutation bool
+	}{
+		{"go test ./...", true, false},
+		{"pytest tests", true, false},
+		{"cd repo && python -m pytest", true, false},
+		{"CI=1 npm test", true, false},
+		{"pnpm test", true, false},
+		{"yarn test", true, false},
+		{"cargo test", true, false},
+		{"mvn test", true, false},
+		{"./gradlew test", true, false},
+		{"jest", true, false},
+		{"npx --no-install vitest run", true, false},
+		{"make test", true, false},
+		{"dotnet test", true, false},
+		{"env CI=1 /usr/bin/pytest", true, false},
+		{"echo 'go test ./...'", false, false},
+		{"pytest --help", false, false},
+		{"go test ./... || true", false, false},
+		{"cd repo || go test ./...", false, false},
+		{"set -n; go test ./...", false, false},
+		{"pytest --collect-only", false, false},
+		{"jest --listTests", false, false},
+		{"vitest list", false, false},
+		{"cargo test --no-run", false, false},
+		{"go test ./... | tee log", false, true},
+		{"go test ./... > /dev/null", true, false},
+		{"go test ./... > results.txt", true, true},
+		{"go test ./... &", false, false},
+		{"git show HEAD", false, false},
+		{"git restore -- file", false, true},
+		{"sed -i 's/a/b/' file", false, true},
+		{"gofmt -w main.go", false, true},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			test, mutation := inspectShell(tc.source)
+			if test != tc.test || mutation != tc.mutation {
+				t.Errorf("test=%v mutation=%v, want test=%v mutation=%v", test, mutation, tc.test, tc.mutation)
+			}
+		})
+	}
+}
+
+func TestBashTestOutcome(t *testing.T) {
+	for _, tc := range []struct {
+		content, metadata string
+		toolError         bool
+		want              testOutcome
+	}{
+		{`"ok"`, "", false, testPassed},
+		{`"mentions exit code 3 within normal output"`, "", false, testPassed},
+		{`"Command exited with code 3"`, "", false, testFailed},
+		{`[{"type":"text","text":"Exit status: 7"}]`, "", false, testFailed},
+		{`"Exit code 3"`, `{"exitCode":0}`, false, testPassed},
+		{`"ok"`, `{"exitCode":2}`, false, testFailed},
+		{`"ok"`, `{"interrupted":true}`, true, testUnknown},
+		{`"ok"`, `{"backgroundTaskId":"b1","exitCode":0}`, false, testUnknown},
+		{`"ok"`, "", true, testFailed},
+	} {
+		got := bashTestOutcome(json.RawMessage(tc.content), json.RawMessage(tc.metadata), &tc.toolError)
+		if got != tc.want {
+			t.Errorf("outcome(%s, %s, %v) = %d, want %d", tc.content, tc.metadata, tc.toolError, got, tc.want)
+		}
+	}
+	if got := bashTestOutcome(nil, nil, nil); got != testUnknown {
+		t.Errorf("missing completion evidence = %d, want unknown", got)
+	}
+	if got := bashTestOutcome(json.RawMessage(`""`), nil, nil); got != testPassed {
+		t.Errorf("empty completed output = %d, want passed", got)
+	}
+}
