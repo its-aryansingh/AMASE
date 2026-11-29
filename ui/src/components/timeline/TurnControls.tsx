@@ -16,7 +16,7 @@ interface TurnControls {
 
 export const TurnControlsContext = createContext<TurnControls | undefined>(undefined)
 
-export function useTurnControls(api: Api, task: ProjectedTask): TurnControls {
+export function useTurnControls(api: Api, task: ProjectedTask, shortcuts = true): TurnControls {
   const last = task.turns.at(-1)
   const running = last?.status === 'running' ? last : undefined
   const latest = running ? JSON.stringify([running.session, running.n]) : undefined
@@ -36,7 +36,9 @@ export function useTurnControls(api: Api, task: ProjectedTask): TurnControls {
     })
   }, [api, latest, notReadyReason, task.id])
 
-  useEffect(() => registerKey('i', interrupt, { when: () => !!running && !interrupting && !notReadyReason }), [interrupt, running, interrupting, notReadyReason])
+  useEffect(() => {
+    if (shortcuts) return registerKey('i', interrupt, { when: () => !!running && !interrupting && !notReadyReason })
+  }, [interrupt, running, interrupting, notReadyReason, shortcuts])
 
   return useMemo(() => ({ running, interrupt, interrupting }), [running, interrupt, interrupting])
 }

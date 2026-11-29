@@ -25,6 +25,7 @@ export interface ToolCall {
   decisions: readonly PolicyDecidedData[]
   approvalIds: readonly string[]
   result?: ToolCompletedData
+  resultSeq?: number
   attrition: readonly AttritionDetectedData[]
   ungated: boolean
 }

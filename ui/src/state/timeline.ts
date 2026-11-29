@@ -57,7 +57,7 @@ export function joinToolCall(state: AppState, event: ToolEvent, writeTool: ToolW
     case 'ToolRequested': tool.request = event.data; break
     case 'PolicyDecided': tool.decisions = [...tool.decisions, event.data]; break
     case 'ApprovalRequested': tool.approvalIds = [...tool.approvalIds, event.data.approval_id]; break
-    case 'ToolCompleted': tool.result = event.data; break
+    case 'ToolCompleted': tool.result = event.data; tool.resultSeq = event.seq; break
     case 'AttritionDetected': tool.attrition = [...tool.attrition, event.data]; break
   }
   tool.ungated = tool.request !== undefined && tool.decisions.length === 0

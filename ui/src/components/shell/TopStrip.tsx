@@ -8,6 +8,7 @@ import { Chip } from '../primitives/Chip.tsx'
 import { Icon } from '../primitives/Icon.tsx'
 import { Tooltip } from '../primitives/Tooltip.tsx'
 import { count, decimal, usd } from './format.ts'
+import { CommandPalette } from './CommandPalette.tsx'
 import { ShortcutHelp } from './ShortcutHelp.tsx'
 import { ThemeButton } from './ThemeButton.tsx'
 import { useAudit } from './useAudit.ts'
@@ -22,6 +23,8 @@ interface TopStripProps {
   toggleSidebar: () => void
   toggleInspector: () => void
   focusApproval: (approval: ProjectedApproval) => void
+  newTask?: () => void
+  compare?: () => void
 }
 
 function Ledger({ api, retryVersion, helloVersion }: Pick<TopStripProps, 'api' | 'retryVersion' | 'helloVersion'>) {
@@ -83,7 +86,7 @@ function Ledger({ api, retryVersion, helloVersion }: Pick<TopStripProps, 'api' |
 }
 
 export function TopStrip({
-  api, demo, retryVersion, helloVersion, sidebar, inspector, toggleSidebar, toggleInspector, focusApproval,
+  api, demo, retryVersion, helloVersion, sidebar, inspector, toggleSidebar, toggleInspector, focusApproval, newTask, compare,
 }: TopStripProps) {
   const connection = useStore((state) => state.connection.status)
   const usage = useStore((state) => state.usage)
@@ -123,6 +126,7 @@ export function TopStrip({
           <Icon name="clock" />{count(pending.length)}<span className="approval-counter-label">{approvalLabel}</span>
         </Button>
         <ThemeButton />
+        <CommandPalette newTask={newTask} compare={compare} />
         <ShortcutHelp />
         <Button variant="ghost" size="sm" className="pane-toggle" onClick={toggleInspector}
           aria-label={inspector ? 'Close inspector' : 'Open inspector'} aria-expanded={inspector} aria-controls="workspace-inspector"

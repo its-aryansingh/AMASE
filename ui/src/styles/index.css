@@ -4,6 +4,7 @@
 @import "./shell.css";
 @import "./timeline.css";
 @import "./task-sheet.css";
+@import "./compare.css";
 
 @font-face {
   font-family: "Inter";

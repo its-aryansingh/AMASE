@@ -25,12 +25,13 @@ function DroppedEvents() {
   </p> : null
 }
 
-function TaskTimeline({ task, api, approvalFocus, newTask, recoveryBanner }: {
+function TaskTimeline({ task, api, approvalFocus, newTask, recoveryBanner, compare }: {
   task: ProjectedTask
   api: Api
   approvalFocus?: { id: string }
   newTask: () => void
   recoveryBanner: ReactNode
+  compare: (group: string) => void
 }) {
   const controls = useTurnControls(api, task)
   const items = useStore((state) => state.timelines.get(task.id)) ?? emptyItems
@@ -56,6 +57,7 @@ function TaskTimeline({ task, api, approvalFocus, newTask, recoveryBanner }: {
         <div className="flex min-w-0 items-center gap-2 text-xs text-fg-2">
           <Icon name={harnessIcon(task.harness)} />{task.harness}
           {repo && <><Icon name="chevron" /><span className="truncate" title={repo}>{repoName(repo)}</span></>}
+          {task.group && <Button className="ml-auto" size="sm" onClick={() => { if (task.group) compare(task.group) }}>Compare</Button>}
         </div>
         <h1 className="timeline-task-title mt-1.5 text-xl leading-snug font-semibold wrap-anywhere" title={task.prompt}>{task.prompt}</h1>
       </header>
@@ -85,13 +87,14 @@ function TaskTimeline({ task, api, approvalFocus, newTask, recoveryBanner }: {
   )
 }
 
-export function Timeline({ task, api, newTask, waitingForTask, approvalFocus, inert }: {
+export function Timeline({ task, api, newTask, waitingForTask, approvalFocus, inert, compare }: {
   task?: ProjectedTask
   api: Api
   newTask: () => void
   inert: boolean
   waitingForTask: boolean
   approvalFocus?: { id: string }
+  compare: (group: string) => void
 }) {
   const connection = useStore((state) => state.connection.status)
   const hasEligibleRepo = useStore((state) => eligibleRepos(state).size > 0)
@@ -104,7 +107,7 @@ export function Timeline({ task, api, newTask, waitingForTask, approvalFocus, in
   return (
     <main className="workspace-main" id="workspace-main" tabIndex={-1} inert={inert}>
       {task ? <TaskTimeline key={task.id} task={task} api={api} newTask={newTask} approvalFocus={approvalFocus}
-        recoveryBanner={recoveryBanner} /> :
+        recoveryBanner={recoveryBanner} compare={compare} /> :
         <div className="timeline-scroll" tabIndex={0} role="region" aria-label="Task journal">
           <div className="workspace-timeline timeline-content">
             {recoveryBanner}
