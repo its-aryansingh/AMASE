@@ -14,7 +14,7 @@ function Reconnecting({ connection }: { connection: Extract<Connection, { status
     <div className="connection-banner border-warn-line bg-warn-bg text-warn">
       <Icon name="alert" />
       <span role="status">{connection.message}</span>
-      <span aria-live="off">Retry in {seconds}s · {lastEvent ? 'Last event ' + relativeAge(now, lastEvent) : 'Waiting for first event'}</span>
+      <span aria-live="off">Retry in {seconds}s · {lastEvent ? 'Last event: ' + relativeAge(now, lastEvent) : 'Waiting for first event'}</span>
     </div>
   )
 }

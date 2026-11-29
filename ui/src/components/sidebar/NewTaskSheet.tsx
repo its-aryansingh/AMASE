@@ -21,7 +21,10 @@ interface SheetProps {
   created: (id: string) => void
 }
 
-function TaskForm({ api, close, created }: Omit<SheetProps, 'open'>) {
+function TaskForm({ api, close, created, sending, setSending }: Omit<SheetProps, 'open'> & {
+  sending: boolean
+  setSending: (sending: boolean) => void
+}) {
   const repos = useStore((state) => state.repos)
   const [repo, setRepo] = useState('')
   const [harness, setHarness] = useState<Harness>('claude')
@@ -29,7 +32,6 @@ function TaskForm({ api, close, created }: Omit<SheetProps, 'open'>) {
   const [model, setModel] = useState('')
   const [maxUsd, setMaxUsd] = useState('')
   const [error, setError] = useState<string>()
-  const [sending, setSending] = useState(false)
   const inFlight = useRef(false)
   const form = useRef<HTMLFormElement>(null)
   const uid = useId()
@@ -97,9 +99,11 @@ function TaskForm({ api, close, created }: Omit<SheetProps, 'open'>) {
 }
 
 export function NewTaskSheet({ open, close, api, created }: SheetProps) {
+  const [sending, setSending] = useState(false)
+  const dismiss = () => { if (!sending) close() }
   return (
-    <Dialog open={open} onClose={close} title="New task" description="Start an agent in an isolated worktree.">
-      {open && <TaskForm api={api} close={close} created={created} />}
+    <Dialog open={open} onClose={dismiss} title="New task" description="Start an agent in an isolated worktree.">
+      {open && <TaskForm api={api} close={dismiss} created={created} sending={sending} setSending={setSending} />}
     </Dialog>
   )
 }

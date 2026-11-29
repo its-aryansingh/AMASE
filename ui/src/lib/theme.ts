@@ -14,7 +14,7 @@ function storedTheme(): Theme | undefined {
 }
 
 export function initializeTheme() {
-  const theme = storedTheme()
+  const theme = storedTheme() ?? (typeof globalThis.matchMedia === 'function' ? undefined : 'dark')
   if (theme) document.documentElement.dataset.theme = theme
 }
 

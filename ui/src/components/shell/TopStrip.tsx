@@ -33,7 +33,7 @@ function Ledger({ api, retryVersion }: Pick<TopStripProps, 'api' | 'retryVersion
 
   const error = 'error' in audit ? audit.error : result?.error
   return (
-    <details className="ledger-error">
+    <details className="ledger-error" open>
       <summary className="list-none"><Chip tone="deny"><Icon name="alert" />{result ? 'Chain broken' : 'Ledger unavailable'}</Chip></summary>
       {error && <p role="alert" className="ledger-error-message">{error}</p>}
     </details>
@@ -47,6 +47,7 @@ export function TopStrip({ api, demo, retryVersion, sidebar, inspector, toggleSi
   const signals = useStore((state) => state.signalCount)
   const pending = pendingApprovals({ approvals })
   const first = pending[0]
+  const approvalLabel = pending.length === 1 ? 'approval' : 'approvals'
   const stream = demo ? 'DEMO DATA' : {
     connecting: 'Connecting', replaying: 'Replaying', retrying: 'Reconnecting', online: 'Live', failed: 'Disconnected',
   }[connection]
@@ -68,14 +69,14 @@ export function TopStrip({ api, demo, retryVersion, sidebar, inspector, toggleSi
         <div className="shell-metric"><dt>Tokens in/out</dt><dd className="font-mono">{count(usage.input)} / {count(usage.output)}</dd></div>
         <div className="shell-metric"><dt>Cache hit</dt><dd className="font-mono">{decimal(cacheHitPercent(usage))}%</dd></div>
         <div className="shell-metric"><dt>Shadow price</dt><dd className="font-mono">{usd(shadowPrice(usage))}</dd></div>
-        <div className="shell-metric text-signal"><dt className="sr-only">Signals</dt><dd className="flex items-center gap-1.5"><Icon name="signal" />{count(signals)} signals</dd></div>
+        <div className="shell-metric text-signal"><dt className="sr-only">Signals</dt><dd className="flex items-center gap-1.5"><Icon name="signal" />{count(signals)} {signals === 1 ? 'signal' : 'signals'}</dd></div>
       </dl>
       <div className="flex shrink-0 items-center gap-1.5">
         <div className="shell-ledger mr-1"><Ledger api={api} retryVersion={retryVersion} /></div>
         <Button size="sm" className={cn('approval-counter', Boolean(first) && 'text-warn')} disabled={!first}
-          aria-label={count(pending.length) + ' pending approvals'} title={first ? 'Focus earliest pending approval' : 'No pending approvals'}
+          aria-label={count(pending.length) + ' pending ' + approvalLabel} title={first ? 'Focus earliest pending approval' : 'No pending approvals'}
           onClick={() => { if (first) focusApproval(first) }}>
-          <Icon name="clock" />{count(pending.length)}<span className="approval-counter-label">approvals</span>
+          <Icon name="clock" />{count(pending.length)}<span className="approval-counter-label">{approvalLabel}</span>
         </Button>
         <ThemeButton />
         <Button variant="ghost" size="sm" className="pane-toggle" onClick={toggleInspector}

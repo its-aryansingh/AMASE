@@ -114,6 +114,7 @@
     color: var(--fg-1);
   }
   .am-field-control[aria-invalid="true"] { border-color: var(--deny); }
+  .am-field-control::placeholder { color: var(--fg-3); opacity: 1; }
   .am-field-control:disabled { opacity: .65; }
   textarea.am-field-control { resize: vertical; }
   select.am-field-control { appearance: auto; }

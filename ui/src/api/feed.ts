@@ -11,6 +11,7 @@ export interface Feed {
   subscribe(publish: (update: FeedUpdate) => void, fromSeq?: number): () => void
 }
 
+const maxAttempts = 6
 const hello = shape<{ last_seq: number; version: string }>({ last_seq: unsigned, version: string })
 
 export const LiveFeed: Feed = {
@@ -68,7 +69,14 @@ export const LiveFeed: Feed = {
         if (current !== source) return
         current.close()
         source = undefined
-        const ceiling = Math.min(8000, 500 * 2 ** Math.min(attempts++, 4))
+        const attempt = attempts++
+        if (attempts >= maxAttempts) {
+          publish({ kind: 'connection', connection: {
+            status: 'failed', message: 'Could not reconnect to the event stream.',
+          } })
+          return
+        }
+        const ceiling = Math.min(8000, 500 * 2 ** attempt)
         const delay = Math.max(500, Math.round(ceiling * (0.75 + Math.random() * 0.25)))
         publish({ kind: 'connection', connection: {
           status: 'retrying', retryAt: Date.now() + delay, message: 'The event stream disconnected.',
