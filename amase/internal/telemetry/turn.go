@@ -8,14 +8,26 @@ import (
 	"github.com/its-aryansingh/amase/internal/store"
 )
 
+const maxTurnGraceMultiplier = 4
+
 type openTurn struct {
 	span          Span
+	harness       string
+	sessionModel  string
 	usage         event.UsageReportedData
+	inputTokens   int64
 	seenUsage     map[string]struct{}
 	finishedTools map[string]struct{}
 	text          strings.Builder
 	hookEnd       time.Time
 	hookResult    event.TurnCompletedData
+
+	completed  bool
+	endTS      time.Time
+	endData    event.TurnCompletedData
+	endFailure string
+	readyAt    time.Time
+	maxReadyAt time.Time
 }
 
 func (b *Builder) observeTurn(c store.Committed, key turnKey) []Span {
@@ -37,9 +49,18 @@ func (b *Builder) observeTurn(c store.Committed, key turnKey) []Span {
 		if b.options.Content {
 			turn.appendText(c.Env)
 		}
+		if turn.completed {
+			turn.bumpGrace(b.currentTime(), b.turnGrace)
+		}
 	case event.UsageReported:
 		turn.addUsage(c.Env)
+		if turn.completed {
+			turn.bumpGrace(b.currentTime(), b.turnGrace)
+		}
 	case event.TurnCompleted:
+		if turn.completed {
+			return nil
+		}
 		var d event.TurnCompletedData
 		if c.Env.Decode(&d) != nil {
 			return nil
@@ -49,23 +70,65 @@ func (b *Builder) observeTurn(c store.Committed, key turnKey) []Span {
 			turn.hookEnd, turn.hookResult = c.TS, d
 			return nil
 		}
-		delete(b.turns, key)
-		return []Span{turn.finish(c.TS, d, "")}
+		return b.completeTurn(key, turn, c.TS, d)
 	case event.TurnInterrupted:
-		delete(b.turns, key)
+		if turn.completed {
+			return nil
+		}
 		d := event.TurnCompletedData{Status: event.StatusInterrupted, StopReason: event.StatusInterrupted}
-		return []Span{turn.finish(c.TS, d, "")}
+		return b.completeTurn(key, turn, c.TS, d)
 	default:
 		if ev, ok := turnEvent(c); ok {
-			turn.span.Events = append(turn.span.Events, ev)
+			if !turn.completed || c.Env.Type == event.AttritionDetected {
+				turn.span.Events = append(turn.span.Events, ev)
+				if turn.completed {
+					turn.bumpGrace(b.currentTime(), b.turnGrace)
+				}
+			}
 		}
 	}
 	return nil
 }
 
+func (b *Builder) completeTurn(key turnKey, turn *openTurn, end time.Time, d event.TurnCompletedData) []Span {
+	spans := b.flushTurnTools(key, end, turn)
+	if b.turnGrace <= 0 {
+		delete(b.turns, key)
+		spans = append(spans, turn.finish(end, d, ""))
+		sortSpans(spans)
+		return spans
+	}
+	turn.markCompleted(end, d, "", b.currentTime(), b.turnGrace)
+	sortSpans(spans)
+	return spans
+}
+
+func (t *openTurn) markCompleted(end time.Time, d event.TurnCompletedData, failure string, now time.Time, grace time.Duration) {
+	t.completed = true
+	t.endTS = end
+	t.endData = d
+	t.endFailure = failure
+	t.readyAt = now.Add(grace)
+	t.maxReadyAt = now.Add(grace * maxTurnGraceMultiplier)
+}
+
+func (t *openTurn) bumpGrace(now time.Time, grace time.Duration) {
+	if !t.completed || grace <= 0 {
+		return
+	}
+	next := now.Add(grace)
+	if next.After(t.maxReadyAt) {
+		next = t.maxReadyAt
+	}
+	if next.After(t.readyAt) {
+		t.readyAt = next
+	}
+}
+
 func (b *Builder) startTurn(c store.Committed, key turnKey) {
 	info := b.tasks[key.task]
-	harness := info.harness
+	rawHarness := info.harness
+	harness := rawHarness
 	if harness == "" {
 		harness = "unknown"
 	}
@@ -83,7 +146,8 @@ func (b *Builder) startTurn(c store.Committed, key turnKey) {
 		},
 	}
 	delete(b.beforeStart, key)
-	if model := b.models[key.sessionKey]; model != "" {
+	model := b.models[key.sessionKey]
+	if model != "" {
 		span.Attributes = append(span.Attributes, stringAttr(attrModel, model))
 	}
 	if b.options.Content {
@@ -92,7 +156,18 @@ func (b *Builder) startTurn(c store.Committed, key turnKey) {
 			span.Attributes = append(span.Attributes, stringAttr(attrPrompt, d.Prompt))
 		}
 	}
-	b.turns[key] = &openTurn{span: span}
+	b.turns[key] = &openTurn{span: span, harness: rawHarness, sessionModel: model}
+}
+
+func isClaudeProvider(harness, sessionModel, usageModel string) bool {
+	if harness != "" {
+		return strings.EqualFold(harness, "claude")
+	}
+	model := strings.ToLower(usageModel)
+	if model == "" {
+		model = strings.ToLower(sessionModel)
+	}
+	return strings.HasPrefix(model, "claude")
 }
 
 func (t *openTurn) addUsage(e event.Envelope) {
@@ -109,6 +184,11 @@ func (t *openTurn) addUsage(e event.Envelope) {
 		}
 		t.seenUsage[d.MessageID] = struct{}{}
 	}
+	input := d.Input
+	if isClaudeProvider(t.harness, t.sessionModel, d.Model) {
+		input += d.CacheRead + d.CacheWrite
+	}
+	t.inputTokens += input
 	t.usage.Input += d.Input
 	t.usage.Output += d.Output
 	t.usage.CacheRead += d.CacheRead
@@ -131,7 +211,7 @@ func (t *openTurn) finish(end time.Time, d event.TurnCompletedData, failure stri
 	s := t.span
 	s.endAt(end)
 	s.Attributes = append(s.Attributes,
-		intAttr(attrInputTokens, t.usage.Input), intAttr(attrOutputTokens, t.usage.Output),
+		intAttr(attrInputTokens, t.inputTokens), intAttr(attrOutputTokens, t.usage.Output),
 		intAttr(attrCacheReadTokens, t.usage.CacheRead), intAttr(attrCacheWriteTokens, t.usage.CacheWrite),
 		doubleAttr(attrCost, d.CostUSD),
 	)

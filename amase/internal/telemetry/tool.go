@@ -95,6 +95,13 @@ func (b *Builder) openTool(turn turnKey, call string, ts time.Time) *openTool {
 	return tool
 }
 
+func (t *openTool) finishTerminal(end time.Time) Span {
+	if t.decision != nil && t.decision.Verdict == "deny" {
+		return t.finish(end, "")
+	}
+	return t.finish(end, "unfinished")
+}
+
 func (t *openTool) finish(end time.Time, failure string) Span {
 	const operation = "execute_tool"
 	s := Span{
