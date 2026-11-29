@@ -145,14 +145,19 @@ func serveWithDeps(args []string, stdout, stderr io.Writer, deps serveDeps) int 
 		return d.Close(ctx)
 	}
 
-	repos, err := registerServeRepos(d, opts.repos)
-	if err != nil {
+	repos, interrupted, err := registerServeRepos(d, opts.repos, deps.signals)
+	if interrupted || err != nil {
 		listener.Close()
-		warn("%s", runLine(err.Error()))
+		code := exitOK
+		if err != nil && !interrupted {
+			warn("%s", runLine(err.Error()))
+			code = exitUsage
+		}
 		if closeErr := closeDaemon(); closeErr != nil {
 			warn("%s", runLine(closeErr.Error()))
+			code = exitCheck
 		}
-		return exitUsage
+		return code
 	}
 
 	handler, err := api.New(api.Options{
@@ -205,57 +210,86 @@ func serveWithDeps(args []string, stdout, stderr io.Writer, deps serveDeps) int 
 	}
 	log("Stopping: settling approvals and draining sessions...")
 	endRequests()
-	ctx, cancel := context.WithTimeout(context.Background(), daemonShutdownTimeout)
+	// HTTP draining gets its own short budget, and a second Ctrl+C only forces
+	// it closed: daemon finalization must still close every session.
+	httpCtx, httpCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	forced := make(chan struct{})
 	go func() {
+		defer close(forced)
 		select {
 		case <-deps.signals:
-			cancel()
-		case <-ctx.Done():
+			httpCancel()
+		case <-httpCtx.Done():
 		}
 	}()
-	if err := srv.Shutdown(ctx); err != nil {
+	if err := srv.Shutdown(httpCtx); err != nil {
+		warn("stop HTTP: %s", runLine(err.Error()))
 		srv.Close()
 	}
-	if err := d.Close(ctx); err != nil {
+	httpCancel()
+	<-forced
+	if err := closeDaemon(); err != nil {
 		warn("%s", runLine(err.Error()))
 		code = exitCheck
 	}
-	cancel()
 
 	if d.Store.State().Daemon.Running {
 		log("Ledger UNVERIFIED (journal did not finish closing)")
 		return exitCheck
 	}
-	res, err := auditLedger(d.Layout)
+	stats := d.Store.Stats()
+	verified, err := verifyLedger(d.Layout)
 	switch {
+	case errors.Is(err, fs.ErrNotExist) && stats.Receipts == 0:
+		log("Ledger OK: no receipts")
+		return code
 	case err != nil:
 		log("Ledger BROKEN: %s", runLine(err.Error()))
 		return exitCheck
-	case !res.OK:
-		log("Ledger BROKEN: %s", runLine(res.Error))
+	case !verified.OK:
+		log("Ledger BROKEN at record %d: %s", verified.BreakAt, runLine(verified.BreakWhy))
 		return exitCheck
 	default:
-		log("Ledger OK: receipts=%d, chain tip %s", res.Records, res.Tip)
+		log("Ledger OK: receipts=%d (this boot=%d), chain tip %s", verified.Records, stats.Receipts, verified.Tip)
 		return code
 	}
 }
 
 // registerServeRepos fixes the set of repositories the API may target for
 // this boot, keyed by repository id and resolved to each worktree top level.
-func registerServeRepos(d *daemon, dirs []string) (map[string]string, error) {
+// An interrupt during registration reports interrupted instead of an error.
+func registerServeRepos(d *daemon, dirs []string, signals <-chan os.Signal) (_ map[string]string, interrupted bool, _ error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	stopped := make(chan struct{})
+	watched := make(chan bool, 1)
+	go func() {
+		select {
+		case <-signals:
+			cancel()
+			watched <- true
+		case <-stopped:
+			watched <- false
+		}
+	}()
+	defer func() {
+		close(stopped)
+		if <-watched {
+			interrupted = true
+		}
+	}()
+
 	committed, stop := d.Store.Subscribe(d.Store.LastSeq())
 	defer stop()
 	repos := make(map[string]string, len(dirs))
 	for _, dir := range dirs {
 		top, err := d.Git.Toplevel(ctx, dir)
 		if err != nil {
-			return nil, fmt.Errorf("--repo %s: %w", dir, err)
+			return nil, false, fmt.Errorf("--repo %s: %w", dir, err)
 		}
 		id, err := d.Workspace.RegisterRepo(ctx, top)
 		if err != nil {
-			return nil, fmt.Errorf("--repo %s: %w", dir, err)
+			return nil, false, fmt.Errorf("--repo %s: %w", dir, err)
 		}
 		repos[id] = top
 	}
@@ -271,15 +305,18 @@ func registerServeRepos(d *daemon, dirs []string) (map[string]string, error) {
 			}
 		}
 		if !missing {
-			return repos, nil
+			return repos, false, nil
+		}
+		if stats := d.Store.Stats(); stats.WriteErrors > 0 || stats.OverflowCritical > 0 {
+			return nil, false, errors.New("the event journal failed to record repository registration")
 		}
 		select {
 		case _, ok := <-committed:
 			if !ok {
-				return nil, errors.New("event journal closed while registering repositories")
+				return nil, false, errors.New("event journal closed while registering repositories")
 			}
 		case <-ctx.Done():
-			return nil, fmt.Errorf("register repositories: %w", ctx.Err())
+			return nil, false, fmt.Errorf("register repositories: %w", ctx.Err())
 		}
 	}
 }
@@ -293,7 +330,7 @@ func newServeToken() (string, error) {
 }
 
 // auditLedger verifies the receipt chain while the daemon may still be
-// appending to it.
+// appending to it. Shutdown uses the strict verifyLedger instead.
 func auditLedger(layout paths.Layout) (api.AuditResult, error) {
 	data, err := os.ReadFile(layout.Receipts())
 	if errors.Is(err, fs.ErrNotExist) {

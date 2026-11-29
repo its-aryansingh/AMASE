@@ -82,7 +82,23 @@ func TestServeEndToEnd(t *testing.T) {
 	ready := make(chan string, 1)
 	var stdout, stderr syncBuffer
 	done := make(chan int, 1)
+	finished := make(chan struct{})
+	t.Cleanup(func() {
+		select {
+		case <-finished:
+			return
+		default:
+		}
+		signals <- os.Interrupt
+		signals <- os.Interrupt
+		select {
+		case <-finished:
+		case <-time.After(30 * time.Second):
+			t.Error("daemon did not stop during cleanup")
+		}
+	})
 	go func() {
+		defer close(finished)
 		done <- serveWithDeps([]string{"--repo", repo, "--addr", "127.0.0.1:0"}, &stdout, &stderr, serveDeps{
 			signals:  signals,
 			adapters: map[runtime.Harness]runtime.Adapter{runtime.Claude: adapter},
@@ -157,7 +173,11 @@ func TestServeEndToEnd(t *testing.T) {
 		map[string]any{"decision": "allow"}); status != http.StatusNoContent {
 		t.Fatalf("approve %d %s", status, body)
 	}
-	<-approved
+	select {
+	case <-approved:
+	case <-time.After(30 * time.Second):
+		t.Fatal("approval did not reach the session")
+	}
 	if status, body := serveCall(t, base, token, http.MethodPost, "/api/approvals/"+pending.ApprovalID,
 		map[string]any{"decision": "deny"}); status != http.StatusConflict {
 		t.Fatalf("second decision %d %s", status, body)
@@ -169,7 +189,7 @@ func TestServeEndToEnd(t *testing.T) {
 		Records int  `json:"records"`
 	}
 	status, body = serveCall(t, base, token, http.MethodGet, "/api/audit/verify", nil)
-	if status != 200 || json.Unmarshal([]byte(body), &audit) != nil || !audit.OK {
+	if status != 200 || json.Unmarshal([]byte(body), &audit) != nil || !audit.OK || audit.Records < 1 {
 		t.Fatalf("verify %d %s", status, body)
 	}
 
@@ -205,7 +225,7 @@ func serveCall(t *testing.T, base, token, method, path string, body any) (int, s
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-AMASE-CSRF", "1")
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := serveClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,6 +236,8 @@ func serveCall(t *testing.T, base, token, method, path string, body any) (int, s
 	}
 	return resp.StatusCode, string(out)
 }
+
+var serveClient = &http.Client{Timeout: 30 * time.Second}
 
 type serveWire struct {
 	Type event.Type      `json:"type"`
@@ -252,7 +274,11 @@ func serveSubscribe(t *testing.T, ctx context.Context, base, token string) <-cha
 				amase = false
 				var w serveWire
 				if json.Unmarshal([]byte(line[len("data: "):]), &w) == nil {
-					out <- w
+					select {
+					case out <- w:
+					case <-ctx.Done():
+						return
+					}
 				}
 			}
 		}
@@ -293,4 +319,30 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
+}
+
+func TestDaemonStateLock(t *testing.T) {
+	t.Setenv("AMASE_HOME", filepath.Join(t.TempDir(), "state"))
+	first, err := newDaemon(daemonOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second, err := newDaemon(daemonOptions{}); err == nil || !strings.Contains(err.Error(), "another amase daemon") {
+		if second != nil {
+			second.Close(context.Background())
+		}
+		t.Fatalf("second daemon err = %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := first.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	third, err := newDaemon(daemonOptions{})
+	if err != nil {
+		t.Fatalf("daemon after release: %v", err)
+	}
+	if err := third.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
 }
