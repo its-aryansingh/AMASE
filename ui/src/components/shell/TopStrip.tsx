@@ -45,6 +45,7 @@ function Ledger({ api, retryVersion, helloVersion }: Pick<TopStripProps, 'api' |
   }
 
   const { result } = audit
+  const tip = /^0*$/.test(result.tip) ? undefined : result.tip.slice(0, 8)
   if (!result.ok) {
     return (
       <details className="ledger-error" open>
@@ -59,7 +60,7 @@ function Ledger({ api, retryVersion, helloVersion }: Pick<TopStripProps, 'api' |
       <Tooltip label="An unclean shutdown may have lost receipts." side="bottom" align="end">
         {(id) => (
           <Chip tone="warn" aria-describedby={id}>
-            <Icon name="alert" /> Ledger OK · gap possible {result.tip && <code>{result.tip.slice(0, 8)}</code>}
+            <Icon name="alert" /> Ledger OK · gap possible {tip && <code>{tip}</code>}
           </Chip>
         )}
       </Tooltip>
@@ -76,7 +77,7 @@ function Ledger({ api, retryVersion, helloVersion }: Pick<TopStripProps, 'api' |
 
   return (
     <Chip tone="ok" title={count(result.records) + ' verified records'}>
-      <Icon name="shield" /> Ledger OK {result.tip && <code>{result.tip.slice(0, 8)}</code>}
+      <Icon name="shield" /> Ledger OK {tip && <code>{tip}</code>}
     </Chip>
   )
 }
