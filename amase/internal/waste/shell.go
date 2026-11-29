@@ -102,10 +102,11 @@ var goBuildValueFlags = map[string]bool{
 var goTestBinaryValueFlags = map[string]bool{
 	"bench": true, "benchtime": true, "blockprofile": true, "blockprofilerate": true,
 	"count": true, "coverprofile": true, "cpu": true, "cpuprofile": true, "fuzz": true,
-	"fuzzminimizetime": true, "fuzztime": true, "list": true, "memprofile": true,
+	"fuzzcachedir": true, "fuzzminimizetime": true, "fuzztime": true, "gocoverdir": true,
+	"list": true, "memprofile": true,
 	"memprofilerate": true, "mutexprofile": true, "mutexprofilefraction": true,
 	"outputdir": true, "parallel": true, "run": true, "shuffle": true, "skip": true,
-	"timeout": true, "trace": true, "vet": true,
+	"testlogfile": true, "timeout": true, "trace": true,
 }
 
 func isGoTest(args []string) bool {
@@ -114,33 +115,21 @@ func isGoTest(args []string) bool {
 	}
 	var compileOnly, dryRun bool
 	var listPattern string
-	inTestBinaryArgs := false
+	var forwarded []string
 	for i := 1; i < len(args); i++ {
 		arg := args[i]
-		if !inTestBinaryArgs {
-			if arg == "--" {
-				break
-			}
-			if arg == "-args" {
-				inTestBinaryArgs = true
-				continue
-			}
+		if arg == "--" {
+			break
+		}
+		if arg == "-args" || arg == "--args" {
+			forwarded = args[i+1:]
+			break
 		}
 		if !strings.HasPrefix(arg, "-") || arg == "-" {
 			continue
 		}
 		name, val, hasEq := strings.Cut(arg, "=")
 		name = normalizeGoFlag(name)
-		if inTestBinaryArgs {
-			if name == "-test.list" {
-				v, ok := nextGoFlagValue(args, &i, val, hasEq)
-				if !ok {
-					return false
-				}
-				listPattern = v
-			}
-			continue
-		}
 		switch name {
 		case "-h", "-help", "-version":
 			return false
@@ -168,7 +157,35 @@ func isGoTest(args []string) bool {
 			}
 		}
 	}
-	return !compileOnly && !dryRun && listPattern == ""
+	return !compileOnly && !dryRun && goTestBinaryRuns(forwarded, listPattern)
+}
+
+func goTestBinaryRuns(args []string, listPattern string) bool {
+	// The test binary uses flag.Parse, which stops at -- or the first positional
+	// argument. Its built-in flags use the test. prefix.
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" || arg == "-" || !strings.HasPrefix(arg, "-") {
+			break
+		}
+		name, value, hasEq := strings.Cut(arg, "=")
+		name = normalizeGoFlag(name)
+		if name == "-h" || name == "-help" {
+			return false
+		}
+		testFlag, prefixed := strings.CutPrefix(name, "-test.")
+		if !prefixed || !goTestBinaryValueFlags[testFlag] {
+			continue
+		}
+		value, ok := nextGoFlagValue(args, &i, value, hasEq)
+		if !ok {
+			return false
+		}
+		if testFlag == "list" {
+			listPattern = value
+		}
+	}
+	return listPattern == ""
 }
 
 func normalizeGoFlag(flag string) string {
@@ -198,7 +215,7 @@ func nextGoFlagValue(args []string, i *int, val string, hasEq bool) (string, boo
 }
 
 func takesGoValue(name string) bool {
-	if goBuildValueFlags[name] {
+	if goBuildValueFlags[name] || name == "-vet" || name == "-test.vet" {
 		return true
 	}
 	trimmed := strings.TrimPrefix(strings.TrimPrefix(name, "-test."), "-")
@@ -232,152 +249,6 @@ func shellWrites(name string, args []string, command guard.Command) bool {
 		return gitWrites(args)
 	}
 	return false
-}
-
-func gitSubcommand(args []string) (string, []string) {
-	for len(args) > 0 {
-		word := args[0]
-		if !strings.HasPrefix(word, "-") {
-			return word, args[1:]
-		}
-		args = args[1:]
-		option, _, attached := strings.Cut(word, "=")
-		switch option {
-		case "-C", "-c":
-			if attached || len(args) == 0 {
-				return "", nil
-			}
-			args = args[1:]
-		case "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--attr-source":
-			if !attached {
-				if len(args) == 0 {
-					return "", nil
-				}
-				args = args[1:]
-			}
-		case "--exec-path":
-			if !attached {
-				return "", nil
-			}
-		case "-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-objects", "--no-lazy-fetch",
-			"--no-optional-locks", "--no-advice", "--literal-pathspecs", "--no-literal-pathspecs",
-			"--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs":
-			if attached {
-				return "", nil
-			}
-		default:
-			return "", nil
-		}
-	}
-	return "", nil
-}
-
-func gitWrites(args []string) bool {
-	sub, subArgs := gitSubcommand(args)
-	if !slices.Contains([]string{
-		"apply", "checkout", "cherry-pick", "clean", "merge", "mv", "rebase", "reset",
-		"restore", "revert", "rm", "stash", "switch",
-	}, sub) {
-		return false
-	}
-	for _, arg := range subArgs {
-		if arg == "--" {
-			break
-		}
-		if arg == "-h" || arg == "--help" {
-			return false
-		}
-	}
-	switch sub {
-	case "stash":
-		return len(subArgs) == 0 || (subArgs[0] != "list" && subArgs[0] != "show")
-	case "apply":
-		return gitApplyWrites(subArgs)
-	case "clean":
-		return !gitDryRun(subArgs, map[string]bool{"-e": true, "--exclude": true}, "-e")
-	case "mv":
-		return !gitDryRun(subArgs, nil, "")
-	case "rm":
-		return !gitDryRun(subArgs, map[string]bool{"--pathspec-from-file": true}, "")
-	default:
-		return true
-	}
-}
-
-func gitApplyWrites(subArgs []string) bool {
-	var check, stat, numstat, summary, apply bool
-	for i := 0; i < len(subArgs); i++ {
-		arg := subArgs[i]
-		if arg == "--" {
-			break
-		}
-		if !strings.HasPrefix(arg, "-") {
-			continue
-		}
-		opt, _, attached := strings.Cut(arg, "=")
-		switch opt {
-		case "--check":
-			check = true
-		case "--no-check":
-			check = false
-		case "--stat":
-			stat = true
-		case "--no-stat":
-			stat = false
-		case "--numstat":
-			numstat = true
-		case "--no-numstat":
-			numstat = false
-		case "--summary":
-			summary = true
-		case "--no-summary":
-			summary = false
-		case "--apply":
-			apply = true
-		case "--no-apply":
-			apply = false
-		case "-p", "-C", "--exclude", "--include", "--whitespace", "--directory", "--build-fake-ancestor":
-			if !attached && i+1 < len(subArgs) {
-				i++
-			}
-		}
-	}
-	return apply || (!check && !stat && !numstat && !summary)
-}
-
-func gitDryRun(subArgs []string, valueFlags map[string]bool, attachedValuePrefix string) bool {
-	dryRun := false
-	for i := 0; i < len(subArgs); i++ {
-		arg := subArgs[i]
-		if arg == "--" {
-			break
-		}
-		if !strings.HasPrefix(arg, "-") {
-			continue
-		}
-		if arg == "--dry-run" {
-			dryRun = true
-			continue
-		}
-		if arg == "--no-dry-run" {
-			dryRun = false
-			continue
-		}
-		opt, _, attached := strings.Cut(arg, "=")
-		if valueFlags[opt] {
-			if !attached && i+1 < len(subArgs) {
-				i++
-			}
-			continue
-		}
-		if attachedValuePrefix != "" && strings.HasPrefix(arg, attachedValuePrefix) {
-			continue
-		}
-		if !strings.HasPrefix(arg, "--") && strings.ContainsRune(arg[1:], 'n') {
-			dryRun = true
-		}
-	}
-	return dryRun
 }
 
 var bashExitLine = regexp.MustCompile(`(?im)^\s*(?:command\s+)?(?:exit(?:ed with)?(?:\s+exit)?\s+code|exit status)\s*:?\s*([0-9]+)\b`)

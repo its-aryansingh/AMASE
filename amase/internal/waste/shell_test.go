@@ -92,6 +92,69 @@ func TestShellRecognition(t *testing.T) {
 	}
 }
 
+func TestGoTestForwardedArguments(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		test   bool
+	}{
+		{"go test ./x -args -h", false},
+		{"go test ./x --args --help", false},
+		{"go test ./x --args -test.list=.", false},
+		{"go test ./x --args positional -test.list=.", true},
+		{"go test ./x -args -- -h -test.list=.", true},
+		{"go test ./x -args - -h", true},
+		{"go test ./x -args -test.run -h", true},
+		{"go test ./x -args --test.run -- -h", false},
+		{"go test ./x -args -test.run -test.list=.", true},
+		{"go test ./x -args -test.v positional -test.list=.", true},
+		{"go test ./x -args -test.list .", false},
+		{"go test ./x -list . --args -test.list=", true},
+		{"go test ./x -list . --args positional -test.list=", false},
+		{"go test ./x -args -test.run", false},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			got, _ := inspectShell(tc.source)
+			if got != tc.test {
+				t.Errorf("test=%v, want %v", got, tc.test)
+			}
+		})
+	}
+}
+
+func TestGitMutationOptions(t *testing.T) {
+	for _, tc := range []struct {
+		source   string
+		mutation bool
+	}{
+		{"git -C . clean -fen", true},
+		{"git -C . clean -fne n", false},
+		{"git -C . clean -fe --help", true},
+		{"git -C . clean -fe -n", true},
+		{"git -C . clean -fe --help -n", false},
+		{"git -C . clean -f --dry-run --no-dry-run", true},
+		{"git -C . clean -f -- --dry-run", true},
+		{"git apply --exclude --help patch.diff", true},
+		{"git apply --exclude -h patch.diff", true},
+		{"git apply --exclude --check patch.diff", true},
+		{"git apply --help", false},
+		{"git apply -- --help", true},
+		{"git rm --pathspec-from-file --help", true},
+		{"git merge -m --help topic", true},
+		{"git -C . apply --check --build-fake-ancestor=base.index patch.diff", true},
+		{"git -C . apply --stat --build-fake-ancestor base.index patch.diff", true},
+		{"git apply --check --build-fake-ancestor=base.index --no-build-fake-ancestor patch.diff", false},
+		{"git apply --check --exclude --build-fake-ancestor=base.index patch.diff", false},
+		{"git apply --check -- --build-fake-ancestor=base.index", false},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			_, got := inspectShell(tc.source)
+			if got != tc.mutation {
+				t.Errorf("mutation=%v, want %v", got, tc.mutation)
+			}
+		})
+	}
+}
+
 func TestBashTestOutcome(t *testing.T) {
 	for _, tc := range []struct {
 		content, metadata string
