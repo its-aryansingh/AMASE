@@ -50,7 +50,7 @@ export type Connection =
   | { status: 'connecting' }
   | { status: 'replaying'; target: number; received: number }
   | { status: 'online' }
-  | { status: 'failed'; message: string }
+  | { status: 'failed'; message: string; reload?: boolean }
   | { status: 'retrying'; retryAt: number; message: string }
 
 export interface AppState {
@@ -60,6 +60,7 @@ export interface AppState {
   signalCount: number
   daemon: Daemon
   recovery?: DaemonStartedData
+  receiptGap: boolean
   repos: ReadonlyMap<string, string>
   tasks: ReadonlyMap<string, ProjectedTask>
   timelines: ReadonlyMap<string, readonly TimelineItem[]>
@@ -80,6 +81,7 @@ export function initialState(): AppState {
     lastSeq: 0,
     signalCount: 0,
     daemon: { started_seq: 0, version: '', prev_shutdown: '', running: false },
+    receiptGap: false,
     repos: new Map(),
     tasks: new Map(),
     timelines: new Map(),

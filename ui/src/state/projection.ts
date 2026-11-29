@@ -80,13 +80,18 @@ function applyEvent(previous: AppState, event: AmaseEvent, writeTool: ToolWriter
     addTimelineItem(next, event.task, { kind: 'event', event: item })
 
   switch (event.type) {
-    case 'DaemonStarted':
+    case 'DaemonStarted': {
+      const receiptGap = event.data.prev_shutdown === 'clean'
+        ? Boolean(event.data.possible_receipt_gap)
+        : (previous.receiptGap || Boolean(event.data.possible_receipt_gap))
       return {
         ...state,
         tasks: event.data.prev_shutdown === 'unclean' ? settleHookCompletions(state.tasks) : state.tasks,
         daemon: { started_seq: event.seq, version: event.data.version, prev_shutdown: event.data.prev_shutdown, running: true },
         recovery: event.data.prev_shutdown === 'unclean' ? event.data : undefined,
+        receiptGap,
       }
+    }
     case 'DaemonStopped':
       return { ...state, daemon: { ...state.daemon, running: false } }
     case 'RepoRegistered':

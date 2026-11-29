@@ -175,3 +175,20 @@ test('keeps late assistant text with its original session and turn', () => {
   assert.deepEqual(texts(second), [])
   assert.deepEqual(texts(other), ['other session'])
 })
+
+test('tracks possible_receipt_gap since the last clean DaemonStarted', () => {
+  const withGap = project(initialState(), testEvent(1, 'DaemonStarted', {
+    version: '0.1.0', pid: 100, prev_shutdown: 'unclean', possible_receipt_gap: true,
+  }))
+  assert.equal(withGap.receiptGap, true)
+
+  const secondUnclean = project(withGap, testEvent(2, 'DaemonStarted', {
+    version: '0.1.0', pid: 101, prev_shutdown: 'unclean', possible_receipt_gap: false,
+  }))
+  assert.equal(secondUnclean.receiptGap, true)
+
+  const clean = project(secondUnclean, testEvent(3, 'DaemonStarted', {
+    version: '0.1.0', pid: 102, prev_shutdown: 'clean',
+  }))
+  assert.equal(clean.receiptGap, false)
+})

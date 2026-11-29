@@ -61,36 +61,42 @@ async function readJSON(response: Response): Promise<unknown> {
   }
 }
 
-async function request(path: string, body?: object, signal?: AbortSignal): Promise<Response> {
-  const init: RequestInit = { credentials: 'same-origin', signal }
-  if (body !== undefined) {
-    init.method = 'POST'
-    init.headers = { 'Content-Type': 'application/json', 'X-AMASE-CSRF': '1' }
-    init.body = JSON.stringify(body)
+export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+
+export function createApi(fetchFn: FetchLike = (input, init) => globalThis.fetch(input, init)): Api {
+  async function request(path: string, body?: object, signal?: AbortSignal): Promise<Response> {
+    const init: RequestInit = { credentials: 'same-origin', signal }
+    if (body !== undefined) {
+      init.method = 'POST'
+      init.headers = { 'Content-Type': 'application/json', 'X-AMASE-CSRF': '1' }
+      init.body = JSON.stringify(body)
+    }
+    const response = await fetchFn(path, init)
+    if (response.ok) return response
+    const result = await readJSON(response)
+    if (errorBody(result)) throw new ApiError(response.status, result.error.code, result.error.message)
+    throw new ApiError(response.status, 'http_error', response.statusText || 'Request failed')
   }
-  const response = await fetch(path, init)
-  if (response.ok) return response
-  const result = await readJSON(response)
-  if (errorBody(result)) throw new ApiError(response.status, result.error.code, result.error.message)
-  throw new ApiError(response.status, 'http_error', response.statusText || 'Request failed')
+
+  async function json<T>(path: string, guard: Guard<T>, body?: object, signal?: AbortSignal): Promise<T> {
+    const response = await request(path, body, signal)
+    const result = await readJSON(response)
+    if (guard(result)) return result
+    throw new ApiError(response.status, 'invalid_response', 'The server returned an unexpected response.')
+  }
+
+  return {
+    getState: (signal) => json('/api/state', isSnapshot, undefined, signal),
+    createTask: (body) => json('/api/tasks', taskResult, body),
+    sendTurn: (task, body) => json(taskPath(task) + '/turns', turnResult, body),
+    async interrupt(task) { await request(taskPath(task) + '/interrupt', {}) },
+    async decide(approval, body) { await request('/api/approvals/' + encodeURIComponent(approval), body) },
+    async diff(task, turn, signal) {
+      return (await request(taskPath(task) + '/turns/' + encodeURIComponent(String(turn)) + '/diff', undefined, signal)).text()
+    },
+    rewind: (task, body) => json(taskPath(task) + '/rewind', rewindResult, body),
+    verify: (signal) => json('/api/audit/verify', audit, undefined, signal),
+  }
 }
 
-async function json<T>(path: string, guard: Guard<T>, body?: object, signal?: AbortSignal): Promise<T> {
-  const response = await request(path, body, signal)
-  const result = await readJSON(response)
-  if (guard(result)) return result
-  throw new ApiError(response.status, 'invalid_response', 'The server returned an unexpected response.')
-}
-
-export const LiveApi: Api = {
-  getState: (signal) => json('/api/state', isSnapshot, undefined, signal),
-  createTask: (body) => json('/api/tasks', taskResult, body),
-  sendTurn: (task, body) => json(taskPath(task) + '/turns', turnResult, body),
-  async interrupt(task) { await request(taskPath(task) + '/interrupt', {}) },
-  async decide(approval, body) { await request('/api/approvals/' + encodeURIComponent(approval), body) },
-  async diff(task, turn, signal) {
-    return (await request(taskPath(task) + '/turns/' + turn + '/diff', undefined, signal)).text()
-  },
-  rewind: (task, body) => json(taskPath(task) + '/rewind', rewindResult, body),
-  verify: (signal) => json('/api/audit/verify', audit, undefined, signal),
-}
+export const LiveApi: Api = createApi()
