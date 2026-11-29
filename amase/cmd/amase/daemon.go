@@ -17,6 +17,7 @@ import (
 	"github.com/its-aryansingh/amase/internal/policy"
 	"github.com/its-aryansingh/amase/internal/runtime"
 	"github.com/its-aryansingh/amase/internal/runtime/claude"
+	"github.com/its-aryansingh/amase/internal/runtime/codex"
 	"github.com/its-aryansingh/amase/internal/store"
 	"github.com/its-aryansingh/amase/internal/workspace"
 	"github.com/its-aryansingh/toolgate/ledger"
@@ -50,7 +51,7 @@ type daemon struct {
 }
 
 func availableAdapters() map[runtime.Harness]runtime.Adapter {
-	return map[runtime.Harness]runtime.Adapter{runtime.Claude: &claude.Adapter{}}
+	return map[runtime.Harness]runtime.Adapter{runtime.Claude: &claude.Adapter{}, runtime.Codex: &codex.Adapter{}}
 }
 
 func newDaemon(opts daemonOptions) (_ *daemon, err error) {

@@ -32,12 +32,11 @@ func TestParseRun(t *testing.T) {
 		{"missing delimiter", []string{"--repo", "demo", "--task", "claude"}, "harness:prompt"},
 		{"blank prompt", append(base, "--task=claude: "), "harness:prompt"},
 		{"unknown harness", append(base, "--task=other:test"), "unknown harness"},
-		{"codex", append(base, "--task=codex:test"), "harness not available in this build"},
 		{"gemini", append(base, "--task=gemini:test"), "harness not available in this build"},
 		{"acp", append(base, "--task=acp:test"), "harness not available in this build"},
 		{"bad model", append(base, "--model=claude:"), "harness=model"},
 		{"blank model", append(base, "--model=claude="), "harness=model"},
-		{"unsupported model harness", append(base, "--model=codex=test"), "harness not available in this build"},
+		{"unsupported model harness", append(base, "--model=acp=test"), "harness not available in this build"},
 		{"invalid policy", append(base, "--policy=unknown"), "--policy must be standard"},
 		{"invalid govern", append(base, "--govern=unknown"), "--govern must be"},
 		{"bad approval timeout", append(base, "--approval-timeout=0s"), "must be positive"},
@@ -79,7 +78,7 @@ func TestRunDispatch(t *testing.T) {
 		!strings.Contains(stdout.String(), "usage: amase run") || stderr.Len() != 0 {
 		t.Fatalf("help exit=%d stdout=%s stderr=%s", code, &stdout, &stderr)
 	}
-	if code := run([]string{"run", "--repo", ".", "--task", "codex:test"}, &stdout, &stderr); code != exitUsage ||
+	if code := run([]string{"run", "--repo", ".", "--task", "acp:test"}, &stdout, &stderr); code != exitUsage ||
 		!strings.Contains(stderr.String(), "harness not available in this build") {
 		t.Fatalf("unsupported harness exit=%d stderr=%s", code, &stderr)
 	}
