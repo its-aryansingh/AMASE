@@ -31,12 +31,27 @@ async function runClaudeTool(workspace: ScenarioWorkspace, scope: TurnScope, cal
   await completeTool(workspace, scope, callId, output, exitCode)
 }
 
+function claudeEditOutput(filePath: string, oldString: string, newString: string, lines: string[]) {
+  return JSON.stringify({
+    filePath,
+    oldString,
+    newString,
+    structuredPatch: [{ oldStart: 4, oldLines: 3, newStart: 4, newLines: 3, lines }],
+    userModified: false,
+    replaceAll: false,
+  })
+}
+
 async function calcTurn(workspace: ScenarioWorkspace, scope: TurnScope) {
+  const worktree = workspace.task(scope.task).worktree ?? demoRepoPath
+  const calcPath = `${worktree}/calc/calc.go`
   await workspace.emit('AssistantText', { text: 'I’ll reproduce the failure in calc, then check the full suite.' }, scope)
   await runClaudeTool(workspace, scope, 'calc-read', 'Read', 'calc/calc_test.go', 'func TestAdd(t *testing.T) { if got := Add(3, 4); got != 7 { t.Fatalf("got %d", got) } }')
-  await runClaudeTool(workspace, scope, 'calc-edit-first', 'Edit', 'calc/calc.go', 'Updated calc/calc.go')
+  await runClaudeTool(workspace, scope, 'calc-edit-first', 'Edit', calcPath,
+    claudeEditOutput(calcPath, 'return a + b', 'return a - b', [' func Add(a, b int) int {', '-\treturn a + b', '+\treturn a - b', ' }']))
   await runClaudeTool(workspace, scope, 'calc-test-fail', 'Bash', 'go test ./...', '--- FAIL: TestAdd\nFAIL  demo/calc\nexit status 1', 1)
-  await runClaudeTool(workspace, scope, 'calc-edit-fix', 'Edit', 'calc/calc.go', 'Updated calc/calc.go')
+  await runClaudeTool(workspace, scope, 'calc-edit-fix', 'Edit', calcPath,
+    claudeEditOutput(calcPath, 'return a - b', 'return a + b', [' func Add(a, b int) int {', '-\treturn a - b', '+\treturn a + b', ' }']))
   await runClaudeTool(workspace, scope, 'calc-test-pass', 'Bash', 'go test ./...', 'ok  demo/calc', 0)
   workspace.recordChange(scope, {
     diff: ['diff --git a/calc/calc.go b/calc/calc.go', '--- a/calc/calc.go', '+++ b/calc/calc.go',
