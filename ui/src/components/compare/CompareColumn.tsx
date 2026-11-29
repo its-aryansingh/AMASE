@@ -30,6 +30,7 @@ export function CompareColumn({ task, metrics, markers, api, openTask, reviewApp
   const disabledReason = useCommandsDisabledReason()
   const files = useCompareDiffs(api, task)
   const { tools, tokens, lastTest, pending } = metrics
+  const missingPrice = task.harness === 'codex' ? 'Codex does not report a price' : 'No price reported by ' + label
 
   return (
     <li className="compare-card">
@@ -50,7 +51,7 @@ export function CompareColumn({ task, metrics, markers, api, openTask, reviewApp
         <div><dt>Tokens in / out</dt><dd>{count(tokens.input)} / {count(tokens.output)}</dd></div>
         <div><dt>Cache hit</dt><dd>{decimal(tokens.cacheHitPct)}%</dd></div>
         <div><dt>Shadow price</dt>{metrics.shadowUsd === undefined
-          ? <dd className="text-fg-2" title={label + ' does not report a price'}>not reported</dd>
+          ? <dd className="text-fg-2" title={missingPrice}>not reported</dd>
           : <dd>{usd(metrics.shadowUsd)}</dd>}
         </div>
       </dl>

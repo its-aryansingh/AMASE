@@ -50,7 +50,9 @@ function scheduleSteps(workspace: ScenarioWorkspace, scope: TurnScope, steps: re
     const tool = { callId, tool: step.tool === 'Bash' && codex ? 'commandExecution' : step.tool, input }
     if (codex && index < 2) await requestTool(workspace, scope, tool)
     else await requestTool(workspace, scope, tool, { verdict: 'allow', action: action(step.tool, step.target), latency: 96_000 })
-    await completeTool(workspace, scope, callId, step.target.startsWith('go test') ? testOutput(step.exit ?? 0) : '', step.exit)
+    const exit = step.exit ?? 0
+    await completeTool(workspace, scope, callId, step.target.startsWith('go test') ? testOutput(exit) : '',
+      codex ? step.exit : { isError: exit !== 0 })
   })
 }
 
@@ -79,7 +81,7 @@ function finish(workspace: ScenarioWorkspace, scope: TurnScope, codex: boolean) 
       ].join('\n') + '\n',
       restored: ['calc/calc.go', 'calc/calc_test.go'], removed: [],
     })
-    await workspace.finishTurn(scope, { status: 'ok', stop_reason: 'end_turn', cost_usd: codex ? 0.052 : 0.094 })
+    await workspace.finishTurn(scope, { status: 'ok', stop_reason: 'end_turn', ...(codex ? {} : { cost_usd: 0.094 }) })
   }
 }
 
@@ -107,11 +109,12 @@ export function startCompareStory(workspace: ScenarioWorkspace, approvals: Scena
     })
   })
   schedule(workspace, scope, 28, async () => {
-    const command = 'go test ./...'
+    const script = 'go test ./...'
+    const command = `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command '${script}'`
     const callId = 'sum-test'
     const tool = 'commandExecution'
     const permission = await requestTool(workspace, scope, { callId, tool, input: { command } }, {
-      verdict: 'escalate', action: action('Bash', command), latency: 103_000,
+      verdict: 'escalate', action: action('Bash', script), latency: 103_000,
       reason: 'The test runner needs approval to run outside its default sandbox.',
     })
     const id = await approvals.request(workspace, { ...permission, scope, resume: async (allowed) => {
