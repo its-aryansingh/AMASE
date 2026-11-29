@@ -33,7 +33,7 @@ func commands() []command {
 	return []command{
 		{"version", "print the version", cmdVersion},
 		{"serve", "run the workspace daemon and web UI", notYet("serve", "WP-5.1")},
-		{"run", "run one or more agent tasks headless", notYet("run", "WP-3.4")},
+		{"run", "run one or more agent tasks headless", cmdRun},
 		{"verify", "check the hash chain of a receipt ledger", cmdVerify},
 		{"demo", "create a small demo repository to try amase on", cmdDemo},
 		{"waste", "report cost and waste in local agent transcripts", notYet("waste", "WP-4.1")},
