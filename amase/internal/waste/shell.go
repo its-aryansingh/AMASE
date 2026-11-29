@@ -79,7 +79,19 @@ func isTestCommand(name string, args []string) bool {
 		return len(args) == 0 || args[0] != "list"
 	case "python", "python3", "py":
 		return len(args) >= 2 && args[0] == "-m" && args[1] == "pytest"
-	case "go", "npm", "pnpm", "yarn", "cargo", "mvn", "mvnw", "gradle", "gradlew", "make", "dotnet":
+	case "go":
+		if len(args) == 0 || args[0] != "test" {
+			return false
+		}
+		for _, arg := range args[1:] {
+			flag, _, _ := strings.Cut(arg, "=")
+			switch flag {
+			case "-list", "--list", "-test.list", "--test.list":
+				return false
+			}
+		}
+		return true
+	case "npm", "pnpm", "yarn", "cargo", "mvn", "mvnw", "gradle", "gradlew", "make", "dotnet":
 		return len(args) > 0 && (args[0] == "test" ||
 			((name == "npm" || name == "pnpm" || name == "yarn") &&
 				len(args) > 1 && (args[0] == "run" || args[0] == "run-script") && args[1] == "test"))
@@ -112,12 +124,50 @@ func shellWrites(name string, args []string, command guard.Command) bool {
 	case "prettier":
 		return slices.Contains(args, "--write")
 	case "git":
-		return len(args) > 0 && slices.Contains([]string{
+		return slices.Contains([]string{
 			"apply", "checkout", "cherry-pick", "clean", "merge", "mv", "rebase", "reset",
 			"restore", "revert", "rm", "stash", "switch",
-		}, args[0])
+		}, gitSubcommand(args))
 	}
 	return false
+}
+
+func gitSubcommand(args []string) string {
+	for len(args) > 0 {
+		word := args[0]
+		if !strings.HasPrefix(word, "-") {
+			return word
+		}
+		args = args[1:]
+		option, _, attached := strings.Cut(word, "=")
+		switch option {
+		case "-C", "-c":
+			if attached || len(args) == 0 {
+				return ""
+			}
+			args = args[1:]
+		case "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--attr-source":
+			if !attached {
+				if len(args) == 0 {
+					return ""
+				}
+				args = args[1:]
+			}
+		case "--exec-path":
+			if !attached {
+				return ""
+			}
+		case "-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-objects", "--no-lazy-fetch",
+			"--no-optional-locks", "--no-advice", "--literal-pathspecs", "--no-literal-pathspecs",
+			"--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs":
+			if attached {
+				return ""
+			}
+		default:
+			return ""
+		}
+	}
+	return ""
 }
 
 var bashExitLine = regexp.MustCompile(`(?im)^\s*(?:command\s+)?(?:exit(?:ed with)?(?:\s+exit)?\s+code|exit status)\s*:?\s*([0-9]+)\b`)

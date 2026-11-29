@@ -11,6 +11,12 @@ func TestShellRecognition(t *testing.T) {
 		test, mutation bool
 	}{
 		{"go test ./...", true, false},
+		{"go test -list .", false, false},
+		{"go test ./... -list=TestSomething", false, false},
+		{"go test --list=TestSomething ./...", false, false},
+		{"go test -test.list=TestSomething ./...", false, false},
+		{"go test -v ./internal/waste -list .", false, false},
+		{"go test -run TestList ./...", true, false},
 		{"pytest tests", true, false},
 		{"cd repo && python -m pytest", true, false},
 		{"CI=1 npm test", true, false},
@@ -39,6 +45,15 @@ func TestShellRecognition(t *testing.T) {
 		{"go test ./... &", false, false},
 		{"git show HEAD", false, false},
 		{"git restore -- file", false, true},
+		{"git -C repo restore -- file.go", false, true},
+		{"git --no-pager -C 'some repo' -c core.quotePath=false --git-dir=.git --work-tree . checkout -- file.go", false, true},
+		{"git --git-dir .git restore -- file.go", false, true},
+		{"git --config-env=core.editor=EDITOR --namespace local --exec-path=/usr/bin switch work", false, true},
+		{"git -C restore show HEAD", false, false},
+		{"git -c alias.show=restore show HEAD", false, false},
+		{"git -C=repo restore -- file.go", false, false},
+		{"git --exec-path restore -- file.go", false, false},
+		{"git --help restore", false, false},
 		{"sed -i 's/a/b/' file", false, true},
 		{"gofmt -w main.go", false, true},
 	} {
