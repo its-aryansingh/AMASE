@@ -96,17 +96,18 @@ test('creates tasks and accepts another turn once the scheduled turn is finished
   assert.deepEqual((await engine.api.getState()).tasks[task_id]?.turns?.map((turn) => turn.status), ['ok', 'ok'])
 })
 
-test('recovery signals an unclean restart and journals interrupted turns before expired approvals', async () => {
+test('recovery records interruptions, expired approvals and repository registration after restart', async () => {
   const engine = createScenarioEngine('recovery')
   const events = await engine.getEvents()
-  assert.deepEqual(events.slice(-3).map(({ type }) => type), ['DaemonStarted', 'TurnInterrupted', 'ApprovalExpired'])
-  const restart = events.at(-3)
+  const [restart, , expired, registration] = events.slice(-4)
+  assert.deepEqual(events.slice(-4).map(({ type }) => type), ['DaemonStarted', 'TurnInterrupted', 'ApprovalExpired', 'RepoRegistered'])
   assert.equal(restart?.type, 'DaemonStarted')
   assert.equal(restart.data.possible_receipt_gap, true)
   const state = await engine.api.getState()
   assert.equal(Object.values(state.tasks)[0]?.turns?.[0]?.status, 'interrupted')
   assert.equal(Object.values(state.approvals)[0]?.state, 'expired')
-  assert.equal(events.at(-1)?.repo, undefined)
+  assert.equal(expired?.repo, undefined)
+  assert.equal(registration?.repo, Object.values(state.tasks)[0]?.repo_id)
 })
 
 test('feed resumes at the requested sequence and unsubscribes cleanly', async () => {

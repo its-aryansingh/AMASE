@@ -33,4 +33,5 @@ export async function seedRecovery(workspace: ScenarioWorkspace, approvals: Scen
   })
   await workspace.emit('TurnInterrupted', { reason: 'daemon_crash' }, scope)
   await approvals.withdraw(workspace, scope, 'daemon_crash')
+  await workspace.register(demoRepoPath)
 }
