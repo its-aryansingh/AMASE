@@ -1,10 +1,12 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -17,32 +19,34 @@ type helloPayload struct {
 	Version string `json:"version"`
 }
 
-type wireEvent struct {
-	Seq     uint64          `json:"seq"`
-	TS      string          `json:"ts"`
-	Hash    string          `json:"hash"`
-	Type    event.Type      `json:"type"`
-	Repo    string          `json:"repo,omitempty"`
-	Task    string          `json:"task,omitempty"`
-	Session string          `json:"session,omitempty"`
-	Turn    int             `json:"turn,omitempty"`
-	Data    json.RawMessage `json:"data"`
+type wireEventMetadata struct {
+	Seq     uint64     `json:"seq"`
+	TS      string     `json:"ts"`
+	Hash    string     `json:"hash"`
+	Type    event.Type `json:"type"`
+	Repo    string     `json:"repo,omitempty"`
+	Task    string     `json:"task,omitempty"`
+	Session string     `json:"session,omitempty"`
+	Turn    int        `json:"turn,omitempty"`
 }
 
 func parseResumeSeq(r *http.Request) (uint64, bool) {
-	if id := r.Header.Get("Last-Event-ID"); id != "" {
-		seq, err := strconv.ParseUint(id, 10, 64)
-		return seq, err == nil
-	}
-	if r.URL.Query().Has("from") {
-		raw := r.URL.Query().Get("from")
-		if raw == "" {
+	values, present := r.Header[http.CanonicalHeaderKey("Last-Event-ID")]
+	if !present {
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
 			return 0, false
 		}
-		seq, err := strconv.ParseUint(raw, 10, 64)
-		return seq, err == nil
+		values, present = query["from"]
 	}
-	return 0, true
+	if !present {
+		return 0, true
+	}
+	if len(values) != 1 {
+		return 0, false
+	}
+	seq, err := strconv.ParseUint(values[0], 10, 64)
+	return seq, err == nil
 }
 
 func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +76,9 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	if _, err := fmt.Fprintf(w, "event: hello\ndata: %s\n\n", helloBytes); err != nil {
 		return
 	}
-	_ = rc.Flush()
+	if err := rc.Flush(); err != nil {
+		return
+	}
 
 	ticker := time.NewTicker(s.ping)
 	defer ticker.Stop()
@@ -95,7 +101,9 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
 				return
 			}
-			_ = rc.Flush()
+			if err := rc.Flush(); err != nil {
+				return
+			}
 		}
 	}
 }
@@ -105,7 +113,13 @@ func writeSSEEvent(w io.Writer, rc *http.ResponseController, c store.Committed) 
 	if len(data) == 0 {
 		data = json.RawMessage("null")
 	}
-	payload, err := json.Marshal(wireEvent{
+	if !json.Valid(data) {
+		return nil
+	}
+	if bytes.ContainsAny(data, "\r\n") {
+		data = bytes.ReplaceAll(bytes.ReplaceAll(data, []byte("\r"), nil), []byte("\n"), nil)
+	}
+	metadata, err := json.Marshal(wireEventMetadata{
 		Seq:     c.Seq,
 		TS:      c.TS.UTC().Format(time.RFC3339Nano),
 		Hash:    c.Hash,
@@ -114,15 +128,13 @@ func writeSSEEvent(w io.Writer, rc *http.ResponseController, c store.Committed) 
 		Task:    c.Env.Task,
 		Session: c.Env.Session,
 		Turn:    c.Env.Turn,
-		Data:    data,
 	})
 	if err != nil {
-		// Skip an unmarshalable fake payload without tearing down the stream.
-		return nil
-	}
-	if _, err := fmt.Fprintf(w, "id: %d\nevent: amase\ndata: %s\n\n", c.Seq, payload); err != nil {
 		return err
 	}
-	_ = rc.Flush()
-	return nil
+	// Append the validated payload without changing its escapes or other JSON bytes.
+	if _, err := fmt.Fprintf(w, "id: %d\nevent: amase\ndata: %s,\"data\":%s}\n\n", c.Seq, metadata[:len(metadata)-1], data); err != nil {
+		return err
+	}
+	return rc.Flush()
 }

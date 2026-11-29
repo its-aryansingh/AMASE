@@ -4,10 +4,11 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
-	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,10 +17,42 @@ import (
 	"github.com/its-aryansingh/amase/internal/store"
 )
 
+type sseRecorder struct {
+	*httptest.ResponseRecorder
+	writeErr   func(chunk string) error
+	afterFlush func() error
+}
+
+func (w *sseRecorder) Write(p []byte) (int, error) {
+	if w.writeErr != nil {
+		if err := w.writeErr(string(p)); err != nil {
+			return 0, err
+		}
+	}
+	return w.ResponseRecorder.Write(p)
+}
+
+func (w *sseRecorder) WriteString(s string) (int, error) {
+	if w.writeErr != nil {
+		if err := w.writeErr(s); err != nil {
+			return 0, err
+		}
+	}
+	return w.ResponseRecorder.WriteString(s)
+}
+
+func (w *sseRecorder) FlushError() error {
+	w.ResponseRecorder.Flush()
+	if w.afterFlush != nil {
+		return w.afterFlush()
+	}
+	return nil
+}
+
 func TestSSEFramesByteExactAndGolden(t *testing.T) {
 	src := newFakeSource()
 	ts := time.Date(2026, 11, 29, 10, 0, 0, 123456789, time.UTC)
-	rawData := json.RawMessage("{\n  \"call_id\": \"c1\",\n  \"verdict\": \"allow\",\n  \"z_preserve_order\": 1\n}")
+	rawData := json.RawMessage("{\r\n  \"call_id\": \"c1\",\n  \"verdict\": \"allow\",\n  \"z_preserve_bytes\": \"<>&\\n\\r\\u0061\"\n}")
 	src.events = []store.Committed{
 		{
 			Seq:  1,
@@ -52,19 +85,21 @@ func TestSSEFramesByteExactAndGolden(t *testing.T) {
 		Ping:    25 * time.Millisecond,
 	})
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	req := newAuthedGet("/api/events").WithContext(ctx)
-	w := httptest.NewRecorder()
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		h.ServeHTTP(w, req)
-	}()
-
-	// Wait briefly for at least one ping after the initial frames.
-	time.Sleep(60 * time.Millisecond)
-	cancel()
-	<-done
+	w := &sseRecorder{ResponseRecorder: httptest.NewRecorder()}
+	w.afterFlush = func() error {
+		body := w.Body.String()
+		if strings.HasSuffix(body, ": ping\n\n") && strings.Contains(body, "id: 2\n") {
+			cancel()
+		}
+		return nil
+	}
+	h.ServeHTTP(w, req)
+	if ctx.Err() == context.DeadlineExceeded {
+		t.Fatal("stream did not flush replay and keep-alive frames")
+	}
 
 	resp := w.Result()
 	assertNoCORSAndSecurityHeaders(t, resp, "/api/events")
@@ -83,14 +118,14 @@ func TestSSEFramesByteExactAndGolden(t *testing.T) {
 		`data: {"seq":1,"ts":"2026-11-29T10:00:00.123456789Z","hash":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","type":"DaemonStarted","data":{"version":"0.1.0","pid":12}}` + "\n\n" +
 		"id: 2\n" +
 		"event: amase\n" +
-		`data: {"seq":2,"ts":"2026-11-29T10:00:00.123456789Z","hash":"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210","type":"PolicyDecided","repo":"r1","task":"t1","session":"s1","turn":3,"data":{"call_id":"c1","verdict":"allow","z_preserve_order":1}}` + "\n\n"
+		`data: {"seq":2,"ts":"2026-11-29T10:00:00.123456789Z","hash":"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210","type":"PolicyDecided","repo":"r1","task":"t1","session":"s1","turn":3,"data":{  "call_id": "c1",  "verdict": "allow",  "z_preserve_bytes": "<>&\n\r\u0061"}}` + "\n\n"
 
 	got := w.Body.String()
-	if !strings.HasPrefix(got, wantPrefix) {
+	if strings.ReplaceAll(got, ": ping\n\n", "") != wantPrefix {
 		t.Fatalf("SSE stream mismatch\n--- got ---\n%s\n--- want prefix ---\n%s", got, wantPrefix)
 	}
-	if !strings.Contains(got[len(wantPrefix):], ": ping\n\n") {
-		t.Errorf("expected keep-alive ping frame after initial events, got %q", got[len(wantPrefix):])
+	if !strings.HasSuffix(got, ": ping\n\n") {
+		t.Errorf("expected keep-alive ping frame after initial events, got %q", got)
 	}
 	if src.cancels.Load() != 1 {
 		t.Errorf("cancel count = %d, want 1", src.cancels.Load())
@@ -113,20 +148,23 @@ func TestSSEResumePrecedenceAndValidation(t *testing.T) {
 	h := newTestHandler(t, Options{Store: src, Ping: time.Hour})
 
 	readIDs := func(target, lastEventID string) []string {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
 		req := newAuthedGet(target).WithContext(ctx)
 		if lastEventID != "" {
 			req.Header.Set("Last-Event-ID", lastEventID)
 		}
-		w := httptest.NewRecorder()
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			h.ServeHTTP(w, req)
-		}()
-		time.Sleep(15 * time.Millisecond)
-		cancel()
-		<-done
+		w := &sseRecorder{ResponseRecorder: httptest.NewRecorder()}
+		w.afterFlush = func() error {
+			if strings.Contains(w.Body.String(), "id: 7\n") {
+				cancel()
+			}
+			return nil
+		}
+		h.ServeHTTP(w, req)
+		if ctx.Err() == context.DeadlineExceeded {
+			t.Fatal("stream did not flush the final replay frame")
+		}
 
 		var ids []string
 		for _, line := range strings.Split(w.Body.String(), "\n") {
@@ -143,29 +181,159 @@ func TestSSEResumePrecedenceAndValidation(t *testing.T) {
 	if ids := readIDs("/api/events?from=2", "5"); strings.Join(ids, ",") != "6,7" {
 		t.Errorf("Last-Event-ID 5 with ?from=2 got ids %v, want [6 7]", ids)
 	}
+	if ids := readIDs("/api/events?from=%ZZ", "5"); strings.Join(ids, ",") != "6,7" {
+		t.Errorf("Last-Event-ID 5 with malformed from got ids %v, want [6 7]", ids)
+	}
 
 	for _, bad := range []struct {
-		target string
-		header string
+		target  string
+		headers []string
 	}{
-		{"/api/events?from=abc", ""},
-		{"/api/events?from=-1", ""},
-		{"/api/events?from=", ""},
-		{"/api/events", "not-a-number"},
-		{"/api/events", "-5"},
+		{"/api/events?from=abc", nil},
+		{"/api/events?from=-1", nil},
+		{"/api/events?from=+5", nil},
+		{"/api/events?from=", nil},
+		{"/api/events?from", nil},
+		{"/api/events?from=%ZZ", nil},
+		{"/api/events?from=2&from=5", nil},
+		{"/api/events", []string{""}},
+		{"/api/events?from=5", []string{""}},
+		{"/api/events", []string{"not-a-number"}},
+		{"/api/events", []string{"-5"}},
+		{"/api/events", []string{"+5"}},
+		{"/api/events", []string{"2", "5"}},
 	} {
 		req := newAuthedGet(bad.target)
-		if bad.header != "" {
-			req.Header.Set("Last-Event-ID", bad.header)
+		for _, header := range bad.headers {
+			req.Header.Add("Last-Event-ID", header)
 		}
-		w := doReq(t, h, req)
+		w := &sseRecorder{ResponseRecorder: httptest.NewRecorder(), afterFlush: func() error {
+			return errors.New("unexpected stream for invalid cursor")
+		}}
+		h.ServeHTTP(w, req)
 		if w.Code != http.StatusBadRequest {
-			t.Errorf("%s (Last-Event-ID=%q) = %d, want 400", bad.target, bad.header, w.Code)
+			t.Errorf("%s (Last-Event-ID=%q) = %d, want 400", bad.target, bad.headers, w.Code)
 		}
 	}
 }
 
-func TestSSERealStoreEndToEndAndNoGoroutineLeak(t *testing.T) {
+func TestSSEWriteAndFlushErrorCancelsSubscription(t *testing.T) {
+	for _, tc := range []struct {
+		name, frame string
+		withEvent   bool
+		failWrite   bool
+		ping        time.Duration
+	}{
+		{name: "hello flush", frame: "event: hello\n", ping: time.Hour},
+		{name: "event flush", frame: "event: amase\n", withEvent: true, ping: time.Hour},
+		{name: "ping flush", frame: ": ping\n\n", ping: time.Millisecond},
+		{name: "hello write", frame: "event: hello\n", failWrite: true, ping: time.Hour},
+		{name: "event write", frame: "event: amase\n", withEvent: true, failWrite: true, ping: time.Hour},
+		{name: "ping write", frame: ": ping\n\n", failWrite: true, ping: time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := newFakeSource()
+			if tc.withEvent {
+				src.events = []store.Committed{{Seq: 1, Env: event.MustNew(event.TurnStarted, event.TurnStartedData{Prompt: "p"})}}
+				src.lastSeq = 1
+			}
+			h := newTestHandler(t, Options{Store: src, Ping: tc.ping})
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			failed := false
+			w := &sseRecorder{ResponseRecorder: httptest.NewRecorder()}
+			if tc.failWrite {
+				w.writeErr = func(chunk string) error {
+					if strings.Contains(chunk, tc.frame) {
+						failed = true
+						return errors.New("write failed")
+					}
+					return nil
+				}
+			} else {
+				w.afterFlush = func() error {
+					if strings.Contains(w.Body.String(), tc.frame) {
+						failed = true
+						return errors.New("flush failed")
+					}
+					return nil
+				}
+			}
+			h.ServeHTTP(w, newAuthedGet("/api/events").WithContext(ctx))
+			if !failed || ctx.Err() != nil || src.cancels.Load() != 1 {
+				t.Fatalf("failed=%v, context error=%v, cancels=%d", failed, ctx.Err(), src.cancels.Load())
+			}
+		})
+	}
+}
+
+type observedSSESub struct {
+	events   <-chan store.Committed
+	canceled chan struct{}
+}
+
+type observedSSEStore struct {
+	*store.Store
+	subs chan observedSSESub
+}
+
+func (s *observedSSEStore) Subscribe(fromSeq uint64) (<-chan store.Committed, func()) {
+	events, cancel := s.Store.Subscribe(fromSeq)
+	canceled := make(chan struct{})
+	var once sync.Once
+	wrappedCancel := func() {
+		once.Do(func() {
+			close(canceled)
+		})
+		cancel()
+	}
+	s.subs <- observedSSESub{events: events, canceled: canceled}
+	return events, wrappedCancel
+}
+
+func awaitSSESub(t *testing.T, subs <-chan observedSSESub, timeout time.Duration) observedSSESub {
+	t.Helper()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case sub := <-subs:
+		return sub
+	case <-timer.C:
+		t.Fatal("timed out waiting for SSE Subscribe call")
+		return observedSSESub{}
+	}
+}
+
+func awaitSSEClosed(t *testing.T, label string, handlerDone <-chan struct{}, sub observedSSESub, timeout time.Duration) {
+	t.Helper()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+
+	select {
+	case <-handlerDone:
+	case <-timer.C:
+		t.Fatalf("%s: SSE handler did not return after disconnect", label)
+	}
+
+	select {
+	case <-sub.canceled:
+	case <-timer.C:
+		t.Fatalf("%s: SSE subscription cancel was not called", label)
+	}
+
+	for {
+		select {
+		case _, ok := <-sub.events:
+			if !ok {
+				return
+			}
+		case <-timer.C:
+			t.Fatalf("%s: SSE subscription channel did not close", label)
+		}
+	}
+}
+
+func TestSSERealStoreEndToEndAndSubscriptionClosure(t *testing.T) {
 	s, _, err := store.Open(store.Options{
 		Layout:  paths.Layout{Root: t.TempDir()},
 		Version: "0.1.0-test",
@@ -180,9 +348,15 @@ func TestSSERealStoreEndToEndAndNoGoroutineLeak(t *testing.T) {
 		_ = s.Close(ctx)
 	}()
 
+	obs := &observedSSEStore{
+		Store: s,
+		subs:  make(chan observedSSESub, 4),
+	}
+	handlerDone := make(chan struct{}, 4)
+
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := New(Options{
-		Store:   s,
+		Store:   obs,
 		Token:   testToken,
 		Addr:    srv.Listener.Addr().String(),
 		Version: "0.1.0-test",
@@ -191,7 +365,12 @@ func TestSSERealStoreEndToEndAndNoGoroutineLeak(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.Config.Handler = h
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/events" {
+			defer func() { handlerDone <- struct{}{} }()
+		}
+		h.ServeHTTP(w, r)
+	})
 	srv.Start()
 	defer srv.Close()
 
@@ -199,10 +378,10 @@ func TestSSERealStoreEndToEndAndNoGoroutineLeak(t *testing.T) {
 		t.Fatal("emit RepoRegistered dropped")
 	}
 
-	baseGoroutines := runtime.NumGoroutine()
-
 	// Connect SSE client from 0, read DaemonStarted + RepoRegistered, then emit a live event.
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/events", nil)
+	ctx1, cancel1 := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel1()
+	req, err := http.NewRequestWithContext(ctx1, http.MethodGet, srv.URL+"/api/events", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,13 +390,13 @@ func TestSSERealStoreEndToEndAndNoGoroutineLeak(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
 		t.Fatalf("SSE status %d", resp.StatusCode)
 	}
+	sub1 := awaitSSESub(t, obs.subs, 2*time.Second)
 
-	reader := bufio.NewReader(resp.Body)
-	readFrames := func(wantCount int) []string {
+	readFrames := func(reader *bufio.Reader, wantCount int) []string {
 		var frames []string
 		var cur strings.Builder
 		for len(frames) < wantCount {
@@ -238,7 +417,8 @@ func TestSSERealStoreEndToEndAndNoGoroutineLeak(t *testing.T) {
 		return frames
 	}
 
-	initial := readFrames(3) // hello + DaemonStarted + RepoRegistered
+	reader := bufio.NewReader(resp.Body)
+	initial := readFrames(reader, 3) // hello + DaemonStarted + RepoRegistered
 	if !strings.HasPrefix(initial[0], "event: hello\n") {
 		t.Fatalf("first frame = %q", initial[0])
 	}
@@ -251,14 +431,17 @@ func TestSSERealStoreEndToEndAndNoGoroutineLeak(t *testing.T) {
 	}).With("0123456789ab", "tsk_live", "", 0)) {
 		t.Fatal("emit TaskCreated dropped")
 	}
-	live := readFrames(1)
+	live := readFrames(reader, 1)
 	if !strings.Contains(live[0], "id: 3\n") || !strings.Contains(live[0], `"type":"TaskCreated"`) {
 		t.Fatalf("live frame = %q", live[0])
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
+	awaitSSEClosed(t, "initial", handlerDone, sub1, 2*time.Second)
 
 	// Resume from Last-Event-ID: 2 should replay only seq 3.
-	req2, err := http.NewRequest(http.MethodGet, srv.URL+"/api/events", nil)
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel2()
+	req2, err := http.NewRequestWithContext(ctx2, http.MethodGet, srv.URL+"/api/events", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,20 +451,16 @@ func TestSSERealStoreEndToEndAndNoGoroutineLeak(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reader = bufio.NewReader(resp2.Body)
-	resumed := readFrames(2) // hello + seq 3
-	resp2.Body.Close()
+	defer resp2.Body.Close()
+	if resp2.StatusCode != http.StatusOK {
+		t.Fatalf("resumed SSE status %d", resp2.StatusCode)
+	}
+	sub2 := awaitSSESub(t, obs.subs, 2*time.Second)
+	reader2 := bufio.NewReader(resp2.Body)
+	resumed := readFrames(reader2, 2) // hello + seq 3
 	if !strings.Contains(resumed[1], "id: 3\n") || !strings.Contains(resumed[1], `"task_id":"tsk_live"`) {
 		t.Fatalf("resumed frame = %q", resumed[1])
 	}
-
-	// Allow HTTP handler + store subscriber goroutines to exit after disconnect.
-	deadline := time.Now().Add(2 * time.Second)
-	for runtime.NumGoroutine() > baseGoroutines+2 && time.Now().Before(deadline) {
-		runtime.Gosched()
-		time.Sleep(10 * time.Millisecond)
-	}
-	if got := runtime.NumGoroutine(); got > baseGoroutines+2 {
-		t.Errorf("possible goroutine leak: before=%d after=%d", baseGoroutines, got)
-	}
+	_ = resp2.Body.Close()
+	awaitSSEClosed(t, "resumed", handlerDone, sub2, 2*time.Second)
 }
