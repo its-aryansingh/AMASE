@@ -114,3 +114,39 @@ func TestBashResultFingerprintUsesCompletion(t *testing.T) {
 		})
 	}
 }
+
+func TestSingleToolResultRowRetainsMetadataWithTextBlock(t *testing.T) {
+	var threeCalls strings.Builder
+	for i, code := range []int{0, 1, 0} {
+		id := fmt.Sprintf("toolu_%d", i)
+		fmt.Fprintf(&threeCalls, "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":%q,\"name\":\"Bash\",\"input\":{\"command\":\"go test ./...\"}}]}}\n", id)
+		fmt.Fprintf(&threeCalls, "{\"type\":\"user\",\"toolUseResult\":{\"exitCode\":%d},\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"stdout captured\"},{\"type\":\"tool_result\",\"tool_use_id\":%q,\"content\":\"same output\"}]}}\n", code, id)
+	}
+	r, err := analyze(t.Context(), "mixed-row.jsonl", strings.NewReader(threeCalls.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Signal != nil {
+		t.Fatalf("expected no repeat_call when exit codes differ, got %+v", r.Signal)
+	}
+
+	failing := "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_fail\",\"name\":\"Bash\",\"input\":{\"command\":\"go test ./...\"}}]}}\n" +
+		"{\"type\":\"user\",\"toolUseResult\":{\"exitCode\":1},\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"note\"},{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_fail\",\"content\":\"same output\"}]}}\n"
+	failReport, err := analyze(t.Context(), "fail-row.jsonl", strings.NewReader(failing))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failReport.TerminationLag != nil {
+		t.Fatalf("failed go test row should not start termination lag: %+v", failReport.TerminationLag)
+	}
+
+	multiResult := "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"go test\"}},{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Bash\",\"input\":{\"command\":\"go test\"}}]}}\n" +
+		"{\"type\":\"user\",\"toolUseResult\":{\"exitCode\":1},\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"t1\",\"content\":\"ok\"},{\"type\":\"tool_result\",\"tool_use_id\":\"t2\",\"content\":\"ok\"}]}}\n"
+	multiTrace, err := readTranscript(t.Context(), strings.NewReader(multiResult))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(multiTrace.results) != 2 || multiTrace.results[0].test != testPassed || multiTrace.results[1].test != testPassed {
+		t.Fatalf("multi-tool_result row should ignore ambiguous row metadata: %+v", multiTrace.results)
+	}
+}

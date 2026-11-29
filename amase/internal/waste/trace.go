@@ -136,15 +136,23 @@ func (t *transcript) addRecord(raw []byte, line int, responses map[string]int, c
 	if json.Unmarshal(msg.Content, &content) != nil {
 		return
 	}
-	var resultMetadata json.RawMessage
-	if len(content) == 1 {
-		resultMetadata = entry.ToolResult
-	}
+	blocks := make([]block, 0, len(content))
+	toolResults := 0
 	for _, item := range content {
 		var b block
 		if !decodeObject(item, &b) {
 			continue
 		}
+		if entry.Kind == "user" && b.Kind == "tool_result" {
+			toolResults++
+		}
+		blocks = append(blocks, b)
+	}
+	var resultMetadata json.RawMessage
+	if entry.Kind == "user" && toolResults == 1 {
+		resultMetadata = entry.ToolResult
+	}
+	for _, b := range blocks {
 		switch {
 		case entry.Kind == "assistant" && b.Kind == "tool_use" && b.ID != "" && b.Name != "" && calls[b.ID] == nil:
 			call := newToolCall(b, line)
