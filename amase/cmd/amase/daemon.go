@@ -43,6 +43,7 @@ type daemon struct {
 	HookURL   string
 	Receipts  *hooks.ReceiptSet
 
+	lock     *os.File
 	http     *http.Server
 	httpDone chan struct{}
 	httpErr  error // published by closing httpDone
@@ -87,6 +88,17 @@ func newDaemon(opts daemonOptions) (_ *daemon, err error) {
 		}
 	}()
 
+	// Two writers on one state directory would interleave sequence numbers
+	// and break both hash chains, so the lock spans store open to close.
+	if err = os.MkdirAll(layout.Root, 0o700); err != nil {
+		return nil, fmt.Errorf("create state directory: %w", err)
+	}
+	if d.lock, err = lockFile(filepath.Join(layout.Root, "daemon.lock")); err != nil {
+		if errors.Is(err, errStateLocked) {
+			return nil, fmt.Errorf("another amase daemon is using %s; stop it or set AMASE_HOME to a different directory", layout.Root)
+		}
+		return nil, fmt.Errorf("lock state directory: %w", err)
+	}
 	d.Store, _, err = store.Open(store.Options{Layout: layout, Version: version})
 	if err != nil {
 		return nil, fmt.Errorf("open state: %w", err)
@@ -152,8 +164,14 @@ func (d *daemon) Close(ctx context.Context) error {
 	if d.Store != nil {
 		result = errors.Join(result, d.Store.Close(ctx))
 	}
+	if d.lock != nil && (d.Store == nil || !d.Store.State().Daemon.Running) {
+		result = errors.Join(result, d.lock.Close())
+		d.lock = nil
+	}
 	return result
 }
+
+var errStateLocked = errors.New("state directory is locked")
 
 func verifyLedger(layout paths.Layout) (ledger.VerifyResult, error) {
 	f, err := os.Open(layout.Receipts())
