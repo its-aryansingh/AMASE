@@ -66,7 +66,7 @@ amase run   --repo /tmp/amase-demo --task "claude:Fix calc" --otel-file /tmp/ama
 amase run   --repo /tmp/amase-demo --task "claude:Fix calc" --otel-stdout
 ```
 
-Add `--otel-content` on `serve` or `run` to include prompts, assistant text, and tool input/output in spans (off by default). `amase review`, `amase bench`, and `amase doctor` are currently registered as unimplemented stubs.
+Add `--otel-content` on `serve` or `run` to include prompts, assistant text, and tool input/output in spans (off by default). `amase bench` measures the local runtime (see Benchmarks). `amase review` and `amase doctor` are currently registered as unimplemented stubs.
 
 State lives outside repositories and synced folders (override with `AMASE_HOME`; defaults: `%LOCALAPPDATA%\amase` on Windows, `~/Library/Application Support/amase` on macOS, `$XDG_STATE_HOME/amase` or `~/.local/state/amase` on Linux) in `events.ndjson`, `receipts.ndjson`, `daemon.lock`, `wt/`, and `nohooks/`.
 
@@ -122,26 +122,28 @@ Browser UI (ui/ -> amase/web/dist)
 
 ## Benchmarks
 
-Currently recorded CI gate result: Linux `TestLatencyGate` (`AMASE_LATENCY_GATE=1`, 200,000 in-process hook handler calls on `ubuntu-latest`) measured **p50 11.747 µs**, **p99 96.894 µs**, and **67 allocs/op** on commit `8fcc57c` (CI run `45833859598`). Full multi-OS measurements are tracked in WP-7.1:
+MEASURED with `amase bench` on one Windows laptop: Windows 10 19045, Intel Core i3-7020U (4 logical CPUs), go1.25.5, release build (`CGO_ENABLED=0 -trimpath -ldflags="-s -w"`), commit `a3220aa`, 2026-11-29. Method, raw JSON and reproduction steps: [benchmarks/README.md](benchmarks/README.md).
 
 | Metric | Value |
 |---|---|
-| Policy decision (`p50` / `p95` / `p99`, `allocs/op`) | `TBD (WP-7.1)` |
-| In-process hook handler | `TBD (WP-7.1)` |
-| Loopback HTTP hook round trip | `TBD (WP-7.1)` |
-| Command-hook spawn baseline | `TBD (WP-7.1)` |
-| `toolgate` vs regex guard (download-and-execute spellings) | `TBD (WP-7.1)` |
-| Bash-complete rewind proof | `TBD (WP-7.1)` |
-| `amase waste` on frozen fixture | `TBD (WP-7.1)` |
-| 3–5 worktree RSS | `TBD (WP-7.1)` |
-| Binary size (with and without UI) | `TBD (WP-7.1)` |
+| Policy decision (`p50` / `p95` / `p99`, `allocs/op`) | 10.7 µs / 104.5 µs / 180.7 µs, 35.42 allocs/op (n = 200,000) |
+| In-process `PreToolUse` hook handler | 22.6 µs / 53.6 µs / 230.8 µs (n = 200,000) |
+| Loopback HTTP hook round trip | 222.9 µs / 314.8 µs / 454.6 µs (n = 10,000) |
+| Command-hook spawn baseline (same machine) | 16.35 ms / 19.92 ms / 21.89 ms (n = 200) |
+| `toolgate` vs naive regex (download-and-execute spellings) | toolgate 11/11, regex 6/11 |
+| Bash-complete rewind (snapshot, `rm -rf` + in-place edit, rewind, compare) | 6 files byte-identical, 1.03 s end to end |
+| `amase waste` on the committed fixture | 0.69 ms / 0.96 ms / 1.91 ms (n = 200) |
+| Daemon RSS (working set) | 12.5 MB with 0 worktrees, 13.3 MB with 3 idle worktrees |
+| Binary size | 9.20 MB with the UI embedded, 8.70 MB without |
+
+Linux, a different machine and commit: the CI `TestLatencyGate` (200,000 in-process hook calls, `ubuntu-latest`, go1.24.13, commit `8fcc57c`, run `45833859598`) measured p50 11.747 µs, p99 96.894 µs, 67 allocs/op. Numbers from one laptop are not a general claim; rerun `amase bench` on your own hardware.
 
 ## Known limitations
 
 - **Worktree is not microVM isolation:** agents run as local OS processes with your user permissions. Path policy escalates writes outside the worktree or through symlinks/reparse points and denies credential directories, but shell execution is not sandboxed in a VM.
 - **Ignored files are not snapshotted:** `gitws.Snapshot` builds trees from tracked and non-ignored untracked files (`git add -A`), so git-ignored files are excluded from turn diffs and left untouched by rewind.
 - **Claude `stream-json` is projection-only:** Claude Code's `stream-json` output is a projection: it shows turns, text, tool calls, and usage, not the raw model requests, so `amase` cannot audit what was actually sent to the model. Enforcement does not depend on it—every tool call goes through a blocking `PreToolUse` HTTP hook (`onFailure: "block"`), while `can_use_tool` handles escalated approvals.
-- **Governor not built yet:** `internal/governor` is not implemented; `--govern` on `amase run` accepts `off`, `shadow`, or `nudge` as a reserved flag with no automated runtime intervention. `amase review`, `amase bench`, and `amase doctor` are unimplemented stubs.
+- **Governor not built yet:** `internal/governor` is not implemented; `--govern` on `amase run` accepts `off`, `shadow`, or `nudge` as a reserved flag with no automated runtime intervention. `amase review` and `amase doctor` are unimplemented stubs.
 - **Windows PowerShell and `cmd` commands escalate (deny-only scan):** `toolgate` parses POSIX shell only. On Windows, Claude (`PowerShell`) and Codex wrap commands in PowerShell or `cmd`, so `amase` runs a deny-only `toolgate` scan over the raw command and unwrapped script (`-Command`/`-c`/`/c`): matching denials (`TG001`–`TG016`) are blocked, and everything else escalates to human approval. (Claude child processes on Windows also do not use the Job Object wrapper used for Codex.)
 - **Codex reports no dollar price:** the Codex `app-server` adapter records token counts (`inputTokens`, `cachedInputTokens`, `cacheWriteInputTokens`, `outputTokens`) with `CostUSD` left at zero; `amase waste` audits Claude Code JSONL transcripts only.
 - **No mid-session resume after crash:** after an unclean shutdown, startup repairs torn tail bytes, marks interrupted turns and expired approvals, takes `post-crash` worktree snapshots (`refs/amase/turns/.../post-crash`), and logs `possible_receipt_gap: true` for buffered items, but cannot resume live agent sessions yet (planned for v0.2).
@@ -150,4 +152,4 @@ Currently recorded CI gate result: Linux `TestLatencyGate` (`AMASE_LATENCY_GATE=
 
 ## Claims discipline
 
-Every performance or cost number published in this repository is tagged **MEASURED** (recorded from an explicit command with OS, hardware, and commit), **MODELED** (analytical or arithmetic estimate, never presented as a benchmark result), or **CITED** (external primary source). Modeled figures are omitted from this README until replaced by measured runs; benchmark scripts and raw outputs will live in `amase/benchmarks/` once WP-7.1 adds that directory.
+Every performance or cost number published in this repository is tagged **MEASURED** (recorded from an explicit command with OS, hardware, and commit), **MODELED** (analytical or arithmetic estimate, never presented as a benchmark result), or **CITED** (external primary source). Modeled figures are omitted from this README until replaced by measured runs; benchmark method and raw outputs live in [`benchmarks/`](benchmarks/README.md).
