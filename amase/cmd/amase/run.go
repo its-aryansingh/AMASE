@@ -167,6 +167,7 @@ func runWithDeps(args []string, stdout, stderr io.Writer, deps runDeps) int {
 		warn("amase run: %s", runLine(err.Error()))
 		return exitCheck
 	}
+	reportRecovery(d, log, func(f string, args ...any) { warn("amase run: "+f, args...) })
 
 	events, stopEvents := d.Store.Subscribe(d.Store.LastSeq())
 	defer stopEvents()

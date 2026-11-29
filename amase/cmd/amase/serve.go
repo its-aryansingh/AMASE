@@ -139,6 +139,7 @@ func serveWithDeps(args []string, stdout, stderr io.Writer, deps serveDeps) int 
 		warn("%s", runLine(err.Error()))
 		return exitCheck
 	}
+	reportRecovery(d, log, warn)
 	closeDaemon := func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), daemonShutdownTimeout)
 		defer cancel()

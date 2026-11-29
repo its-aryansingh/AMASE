@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/its-aryansingh/amase/internal/broker"
+	"github.com/its-aryansingh/amase/internal/event"
 	"github.com/its-aryansingh/amase/internal/gitws"
 	"github.com/its-aryansingh/amase/internal/hooks"
 	"github.com/its-aryansingh/amase/internal/paths"
@@ -43,6 +44,11 @@ type daemon struct {
 	Hooks     *hooks.Server
 	HookURL   string
 	Receipts  *hooks.ReceiptSet
+	// Recovery is what startup found after the previous daemon; Snapshots
+	// counts the post-crash checkpoints taken and SnapshotErrors the misses.
+	Recovery       store.Recovery
+	Snapshots      int
+	SnapshotErrors []error
 
 	lock     *os.File
 	http     *http.Server
@@ -100,7 +106,7 @@ func newDaemon(opts daemonOptions) (_ *daemon, err error) {
 		}
 		return nil, fmt.Errorf("lock state directory: %w", err)
 	}
-	d.Store, _, err = store.Open(store.Options{Layout: layout, Version: version})
+	d.Store, d.Recovery, err = store.Open(store.Options{Layout: layout, Version: version})
 	if err != nil {
 		return nil, fmt.Errorf("open state: %w", err)
 	}
@@ -120,6 +126,7 @@ func newDaemon(opts daemonOptions) (_ *daemon, err error) {
 		return nil, err
 	}
 	d.Git = gitws.NewManager(layout.Worktrees(), layout.NoHooks())
+	d.snapshotInterrupted(d.Recovery.InterruptedTurns)
 	d.Workspace, err = workspace.New(workspace.Options{
 		Store: d.Store, Git: d.Git,
 		Broker: d.Broker, Hooks: d.Hooks, HookPort: listener.Addr().(*net.TCPAddr).Port,
@@ -178,6 +185,39 @@ func (d *daemon) Close(ctx context.Context) error {
 
 var errStateLocked = errors.New("state directory is locked")
 
+// snapshotInterrupted takes a post-crash checkpoint of every turn the previous
+// daemon left running (SPEC 4.12 step 3). The agent may have written files
+// after the last checkpoint; this records them so they can be inspected or
+// rewound instead of silently mixing into the next turn.
+func (d *daemon) snapshotInterrupted(turns []store.TurnRef) {
+	if len(turns) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	state := d.Store.State()
+	for _, t := range turns {
+		task := state.Tasks[t.Task]
+		if task == nil || task.Removed || task.Worktree == "" {
+			continue
+		}
+		if _, err := os.Stat(task.Worktree); err != nil {
+			d.SnapshotErrors = append(d.SnapshotErrors, fmt.Errorf("post-crash snapshot of task %s: %w", t.Task, err))
+			continue
+		}
+		wt := gitws.Worktree{Repo: state.Repos[task.RepoID], Path: task.Worktree, Branch: task.Branch, TaskID: task.ID}
+		cp, err := d.Git.Snapshot(ctx, wt, gitws.TurnRef(t.Session, t.Turn, "post-crash"))
+		if err != nil {
+			d.SnapshotErrors = append(d.SnapshotErrors, fmt.Errorf("post-crash snapshot of task %s: %w", t.Task, err))
+			continue
+		}
+		d.Store.Emit(event.MustNew(event.CheckpointSaved, event.CheckpointSavedData{
+			Phase: "post-crash", Ref: cp.Ref, Commit: cp.Commit, Tree: cp.Tree,
+		}).With(t.Repo, t.Task, t.Session, t.Turn))
+		d.Snapshots++
+	}
+}
+
 func verifyLedger(layout paths.Layout) (ledger.VerifyResult, error) {
 	f, err := os.Open(layout.Receipts())
 	if err != nil {
@@ -185,4 +225,22 @@ func verifyLedger(layout paths.Layout) (ledger.VerifyResult, error) {
 	}
 	defer f.Close()
 	return ledger.Verify(f)
+}
+
+// reportRecovery prints one line when startup recovered from the previous run,
+// plus any post-crash snapshot that could not be taken.
+func reportRecovery(d *daemon, log, warn func(string, ...any)) {
+	r := d.Recovery
+	if r.PrevShutdown != event.ShutdownUnclean && len(r.InterruptedTurns) == 0 && len(r.ExpiredApprovals) == 0 {
+		return
+	}
+	msg := fmt.Sprintf("Recovered from the previous run (%s shutdown): %d interrupted turn(s), %d expired approval(s), %d post-crash snapshot(s)",
+		r.PrevShutdown, len(r.InterruptedTurns), len(r.ExpiredApprovals), d.Snapshots)
+	if r.TornTailBytes > 0 {
+		msg += fmt.Sprintf(", %d torn byte(s) repaired", r.TornTailBytes)
+	}
+	log("%s", msg)
+	for _, err := range d.SnapshotErrors {
+		warn("%s", runLine(err.Error()))
+	}
 }
