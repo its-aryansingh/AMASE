@@ -20,9 +20,10 @@ export function initializeTheme() {
 
 export function useTheme() {
   const [manual, setManual] = useState(storedTheme)
-  const [system, setSystem] = useState<Theme>(() => matchMedia(scheme).matches ? 'light' : 'dark')
+  const [system, setSystem] = useState<Theme>(() => globalThis.matchMedia?.(scheme).matches ? 'light' : 'dark')
   useEffect(() => {
-    const media = matchMedia(scheme)
+    const media = globalThis.matchMedia?.(scheme)
+    if (!media) return
     const update = () => setSystem(media.matches ? 'light' : 'dark')
     media.addEventListener('change', update)
     update()

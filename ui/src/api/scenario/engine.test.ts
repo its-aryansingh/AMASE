@@ -44,6 +44,10 @@ test('replays real hook and broker order, including compaction pin and ungated c
   const records = claude.filter((event) => event.turn === 1).map((event) => event.type)
   assert.deepEqual(records.slice(0, 6), ['TurnStarted', 'CheckpointSaved', 'AssistantText', 'ToolRequested', 'PolicyDecided', 'ToolCompleted'])
   assert.deepEqual(records.slice(-4), ['UsageReported', 'TurnCompleted', 'CheckpointSaved', 'TurnCompleted'])
+  assert.deepEqual(claude.flatMap((event) => event.type === 'ToolCompleted' && event.data.exit_code !== undefined
+    ? [[event.data.call_id, event.data.is_error, event.data.exit_code]] : []), [
+    ['calc-test-fail', true, 1], ['calc-test-pass', false, 0],
+  ])
   assert.deepEqual(claude.filter((event) => event.turn === 2).slice(0, 3).map(({ type }) => type), [
     'PinInjected', 'TurnStarted', 'CheckpointSaved',
   ])

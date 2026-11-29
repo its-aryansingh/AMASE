@@ -37,6 +37,17 @@ function addCost(usage: Usage, cost: number): Usage {
   return { ...usage, cost_usd: usage.cost_usd + cost }
 }
 
+function settleHookCompletions(tasks: AppState['tasks']): AppState['tasks'] {
+  const recovered = new Map(tasks)
+  for (const [id, task] of tasks) {
+    if (task.turns.some((turn) => turn.status === 'running' && turn.hookStatus)) {
+      recovered.set(id, { ...task, turns: task.turns.map((turn) =>
+        turn.status === 'running' && turn.hookStatus ? { ...turn, status: turn.hookStatus } : turn) })
+    }
+  }
+  return recovered
+}
+
 export function project(previous: AppState, event: AmaseEvent): AppState {
   if (event.seq <= previous.lastSeq) return previous
   const state: AppState = {
@@ -50,6 +61,7 @@ export function project(previous: AppState, event: AmaseEvent): AppState {
     case 'DaemonStarted':
       return {
         ...state,
+        tasks: event.data.prev_shutdown === 'unclean' ? settleHookCompletions(state.tasks) : state.tasks,
         daemon: { started_seq: event.seq, version: event.data.version, prev_shutdown: event.data.prev_shutdown, running: true },
         recovery: event.data.prev_shutdown === 'unclean' ? event.data : undefined,
       }

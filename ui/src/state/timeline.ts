@@ -2,6 +2,27 @@ import type { AmaseEvent } from '../api/types.ts'
 import { put } from './model.ts'
 import type { AppState, TimelineItem, ToolCall } from './model.ts'
 
+export function turnKey(session: string | undefined, turn: number | undefined) {
+  return JSON.stringify([session ?? '', turn ?? 0])
+}
+
+export function groupTimelineByTurn(items: readonly TimelineItem[]) {
+  const turns = new Map<string, TimelineItem[]>()
+  const unscoped: TimelineItem[] = []
+  for (const item of items) {
+    const { session, turn } = item.kind === 'event' ? item.event : item
+    if (turn === undefined) {
+      unscoped.push(item)
+      continue
+    }
+    const key = turnKey(session, turn)
+    const group = turns.get(key)
+    if (group) group.push(item)
+    else turns.set(key, [item])
+  }
+  return { turns, unscoped }
+}
+
 export function addTimelineItem(state: AppState, task: string | undefined, item: TimelineItem): AppState {
   if (!task) return state
   return { ...state, timelines: put(state.timelines, task, [...state.timelines.get(task) ?? [], item]) }

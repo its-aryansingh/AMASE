@@ -19,7 +19,7 @@ function claudeAction(operation: string, category: string, target: string[], exe
   }
 }
 
-async function runClaudeTool(workspace: ScenarioWorkspace, scope: TurnScope, callId: string, tool: string, value: string, output: string) {
+async function runClaudeTool(workspace: ScenarioWorkspace, scope: TurnScope, callId: string, tool: string, value: string, output: string, exitCode?: number) {
   const shell = tool === 'Bash'
   const action = shell
     ? claudeAction('test.run', 'test', [], 'go')
@@ -28,16 +28,16 @@ async function runClaudeTool(workspace: ScenarioWorkspace, scope: TurnScope, cal
     callId, tool, input: shell ? { command: value } : { file_path: value },
   }, { verdict: 'allow', action, latency: shell ? 23_000 : 18_000 })
   await workspace.clock.advanceBy(600)
-  await completeTool(workspace, scope, callId, output)
+  await completeTool(workspace, scope, callId, output, exitCode)
 }
 
 async function calcTurn(workspace: ScenarioWorkspace, scope: TurnScope) {
   await workspace.emit('AssistantText', { text: 'I’ll reproduce the failure in calc, then check the full suite.' }, scope)
   await runClaudeTool(workspace, scope, 'calc-read', 'Read', 'calc/calc_test.go', 'func TestAdd(t *testing.T) { if got := Add(3, 4); got != 7 { t.Fatalf("got %d", got) } }')
   await runClaudeTool(workspace, scope, 'calc-edit-first', 'Edit', 'calc/calc.go', 'Updated calc/calc.go')
-  await runClaudeTool(workspace, scope, 'calc-test-fail', 'Bash', 'go test ./...', '--- FAIL: TestAdd\nFAIL  demo/calc\nexit status 1')
+  await runClaudeTool(workspace, scope, 'calc-test-fail', 'Bash', 'go test ./...', '--- FAIL: TestAdd\nFAIL  demo/calc\nexit status 1', 1)
   await runClaudeTool(workspace, scope, 'calc-edit-fix', 'Edit', 'calc/calc.go', 'Updated calc/calc.go')
-  await runClaudeTool(workspace, scope, 'calc-test-pass', 'Bash', 'go test ./...', 'ok  demo/calc')
+  await runClaudeTool(workspace, scope, 'calc-test-pass', 'Bash', 'go test ./...', 'ok  demo/calc', 0)
   workspace.recordChange(scope, {
     diff: ['diff --git a/calc/calc.go b/calc/calc.go', '--- a/calc/calc.go', '+++ b/calc/calc.go',
       '@@ -5 +5 @@', '-return a - b', '+return a + b', ''].join('\n'),

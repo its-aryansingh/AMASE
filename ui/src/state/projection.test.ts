@@ -4,6 +4,7 @@ import type { EventData, EventType } from '../api/types.ts'
 import { testEvent, testScope } from '../api/test-events.ts'
 import { initialState, project } from './projection.ts'
 import type { AppState } from './model.ts'
+import { groupTimelineByTurn, turnKey } from './timeline.ts'
 
 const task = { task_id: testScope.task, repo_id: testScope.repo, harness: 'claude', base_ref: 'HEAD', prompt: 'Fix calc' }
 const deadline = '2026-11-29T10:02:00Z'
@@ -138,4 +139,39 @@ test('keeps managed Claude completion and ignores replayed and repeated completi
   assert.equal(repeated.tasks.get(task.task_id)?.turns[0]?.stop_reason, 'end_turn')
   assert.equal(repeated.timelines.get(task.task_id)?.filter((item) =>
     item.kind === 'event' && item.event.type === 'TurnCompleted').length, 1)
+})
+
+test('settles hook-only completions on an unclean restart without charging again', () => {
+  const before = [
+    testEvent(1, 'TaskCreated', task),
+    testEvent(2, 'TurnStarted', fixtures.TurnStarted),
+    testEvent(3, 'TurnCompleted', { status: 'ok', stop_reason: 'stop_hook', cost_usd: 1 }),
+    testEvent(4, 'TurnStarted', fixtures.TurnStarted, { ...testScope, turn: 2 }),
+  ].reduce(project, initialState())
+
+  const after = project(before, testEvent(5, 'DaemonStarted', fixtures.DaemonStarted))
+  assert.deepEqual(before.tasks.get(testScope.task)?.turns.map(({ status }) => status), ['running', 'running'])
+  assert.deepEqual(after.tasks.get(testScope.task)?.turns.map(({ status }) => status), ['ok', 'running'])
+  assert.equal(after.usage.cost_usd, 0)
+  assert.equal(after.tasks.get(testScope.task)?.usage.cost_usd, 0)
+})
+
+test('keeps late assistant text with its original session and turn', () => {
+  const first = (seq: number, text: string) => testEvent(seq, 'AssistantText', { text })
+  const second = { ...testScope, turn: 2 }
+  const other = { ...testScope, session: 'session-b' }
+  const result = [
+    testEvent(1, 'TurnStarted', fixtures.TurnStarted),
+    first(2, 'start'),
+    testEvent(3, 'TurnStarted', fixtures.TurnStarted, second),
+    first(4, 'late'),
+    testEvent(5, 'TurnStarted', fixtures.TurnStarted, other),
+    testEvent(6, 'AssistantText', { text: 'other session' }, other),
+  ].reduce(project, initialState())
+  const { turns } = groupTimelineByTurn(result.timelines.get(testScope.task) ?? [])
+  const texts = (scope: typeof testScope) => turns.get(turnKey(scope.session, scope.turn))?.flatMap((item) =>
+    item.kind === 'event' && item.event.type === 'AssistantText' ? [item.event.data.text] : [])
+  assert.deepEqual(texts(testScope), ['start', 'late'])
+  assert.deepEqual(texts(second), [])
+  assert.deepEqual(texts(other), ['other session'])
 })

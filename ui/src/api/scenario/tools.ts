@@ -67,11 +67,10 @@ export async function requestTool(workspace: ScenarioWorkspace, scope: TurnScope
 }
 
 export async function completeTool(workspace: ScenarioWorkspace, scope: TurnScope, callId: string, output: string, exitCode?: number) {
-  const hooked = workspace.harness(scope) === 'claude'
   await workspace.emit('ToolCompleted', {
     call_id: callId,
-    is_error: !hooked && exitCode !== undefined && exitCode !== 0,
-    exit_code: hooked ? undefined : exitCode,
+    is_error: exitCode !== undefined && exitCode !== 0,
+    exit_code: exitCode,
     output_bytes: new TextEncoder().encode(output).length,
     output_sha256: await digest(output),
     output_prefix: output,

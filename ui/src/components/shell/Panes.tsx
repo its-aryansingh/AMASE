@@ -2,6 +2,7 @@ import type { Connection, ProjectedTask, TimelineItem } from '../../state/model.
 import { taskChip } from '../../state/selectors.ts'
 import type { TaskChip } from '../../state/selectors.ts'
 import { useStore } from '../../state/store.ts'
+import { groupTimelineByTurn, turnKey } from '../../state/timeline.ts'
 import { cn } from '../../lib/cn.ts'
 import { Chip } from '../primitives/Chip.tsx'
 import type { ChipTone } from '../primitives/Chip.tsx'
@@ -64,7 +65,8 @@ export function TimelinePane({ task }: { task?: ProjectedTask }) {
   const recovery = useStore((state) => state.recovery)
   const items = useStore((state) => task && state.timelines.get(task.id))
   const turn = task?.turns.at(-1)
-  const recentText = items?.findLast((item): item is Extract<TimelineItem, { kind: 'event' }> => item.kind === 'event' && item.event.type === 'AssistantText')
+  const currentItems = turn && items && groupTimelineByTurn(items).turns.get(turnKey(turn.session, turn.n))
+  const recentText = currentItems?.findLast((item): item is Extract<TimelineItem, { kind: 'event' }> => item.kind === 'event' && item.event.type === 'AssistantText')
   const event = recentText?.event
 
   return (

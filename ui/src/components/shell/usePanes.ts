@@ -22,7 +22,12 @@ export function usePanes() {
   const [sidebar, setSidebar] = useState<boolean>()
   const [inspector, setInspector] = useState<boolean>()
   const showSidebar = sidebar ?? !narrow
-  const showInspector = inspector ?? wide
+  const inspectorRequested = inspector ?? wide
+  const showInspector = inspectorRequested && !(narrow && showSidebar)
+
+  useEffect(() => {
+    if (narrow && showSidebar && inspectorRequested) setInspector(false)
+  }, [narrow, showSidebar, inspectorRequested])
 
   function toggleSidebar() {
     setSidebar(!showSidebar)
