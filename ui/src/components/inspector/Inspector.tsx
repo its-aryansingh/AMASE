@@ -28,29 +28,29 @@ export function Inspector({ api, task, open }: { api: Api; task?: ProjectedTask;
   const [selection, setSelection] = useState<{ taskId: string; turn: number }>()
   const [rewind, setRewind] = useState<RewindTarget>()
 
-  const checkpointed = task?.turns.filter((turn) => turn.checkpoints?.post)
-  const turns = checkpointed?.length ? checkpointed : task?.turns ?? []
+  const turns = task?.turns ?? []
   const turn = (selection?.taskId === task?.id ? turns.find((turn) => turn.n === selection?.turn) : undefined)
-    ?? turns.at(-1)
+    ?? turns.findLast((turn) => turn.checkpoints?.post) ?? turns.at(-1)
   const taskId = task?.id
   const selectedTurn = turn?.n
   const pre = turn?.checkpoints?.pre
+  const running = turns.at(-1)?.status === 'running'
   const target = open && rewind?.taskId === taskId ? rewind : undefined
 
   function openRewind() {
-    if (taskId !== undefined && selectedTurn !== undefined && pre) setRewind({ taskId, turn: selectedTurn, pre })
+    if (!running && taskId !== undefined && selectedTurn !== undefined && pre) setRewind({ taskId, turn: selectedTurn, pre })
   }
 
   useEffect(() => {
-    if (!open || target || taskId === undefined || selectedTurn === undefined || !pre) return
+    if (!open || target || running || taskId === undefined || selectedTurn === undefined || !pre) return
     const checkpoint = { taskId, turn: selectedTurn, pre }
     return registerKey('r', () => setRewind(checkpoint))
-  }, [open, target, taskId, selectedTurn, pre])
+  }, [open, target, running, taskId, selectedTurn, pre])
 
   // The drawer needs the shell as its containing block when the inspector track collapses.
   return (
     <aside className="workspace-inspector flex min-h-0 flex-col overflow-hidden [@media(max-width:1439px)]:[grid-area:auto]" id="workspace-inspector"
-      aria-labelledby="inspector-heading" hidden={!open}>
+      aria-labelledby="inspector-heading" hidden={!open} tabIndex={-1}>
       <div className="pane-heading shrink-0">
         <h2 id="inspector-heading" className="font-semibold">Inspector</h2>
       </div>
@@ -61,7 +61,7 @@ export function Inspector({ api, task, open }: { api: Api; task?: ProjectedTask;
             {
               value: 'diff', label: 'Diff',
               content: open && tab === 'diff' && (
-                <DiffView key={task.id} api={api} taskId={task.id} turns={turns} turn={turn}
+                <DiffView key={task.id} api={api} taskId={task.id} turns={turns} turn={turn} running={running}
                   onTurnChange={(turn) => setSelection({ taskId: task.id, turn })} onRewind={openRewind} />
               ),
             },

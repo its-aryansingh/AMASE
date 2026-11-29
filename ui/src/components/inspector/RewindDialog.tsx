@@ -100,7 +100,7 @@ export function RewindDialog({ api, target, onClose }: RewindDialogProps) {
       ) : target && (
         <>
           {outcome?.kind === 'error' && (
-            <p ref={errorAlert} tabIndex={-1} role="alert"
+            <p ref={errorAlert} tabIndex={-1} role="status"
               className="mt-3 rounded-md border border-deny-line bg-deny-bg p-3 whitespace-pre-wrap wrap-anywhere">
               {outcome.message}
             </p>

@@ -90,10 +90,12 @@ export function ApprovalCard({ id, api }: { id: string; api: Api }) {
   if (!approval) return null
   if (approval.state === 'pending') return <PendingApproval api={api} approval={approval} />
   const outcome = approvalOutcome(approval)
+  const automatic = approval.state === 'expired' || approval.state === 'timed_out'
   return (
     <div className="approval-resolution" data-verdict={outcome.verdict}>
       <Icon name={outcome.verdict === 'allow' ? 'check' : 'x'} />
       <span><span className="font-medium">{outcome.label}</span>
+        {automatic && ' · ' + outcome.actor}
         {approval.resolutionReason && approval.state !== 'expired' &&
           ' · ' + approval.resolutionReason}</span>
     </div>

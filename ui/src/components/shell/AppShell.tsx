@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import type { Api } from '../../api/client.ts'
 import { registerKey } from '../../lib/keys.ts'
 import type { ProjectedApproval } from '../../state/model.ts'
@@ -31,6 +31,17 @@ export function AppShell({ demo, api, retryVersion, retry }: AppShellProps) {
   const newTask = useCallback(() => setNewTaskOpen(true), [])
   useEffect(() => registerKey('n', newTask), [newTask])
 
+  const drawer = sidebarDrawer ? 'sidebar' : inspectorDrawer ? 'inspector' : undefined
+  useLayoutEffect(() => {
+    if (drawer) document.getElementById('workspace-' + drawer)?.focus({ preventScroll: true })
+  }, [drawer])
+
+  function dismissDrawer() {
+    if (drawer === 'sidebar') closeSidebar()
+    if (drawer === 'inspector') closeInspector()
+    document.querySelector<HTMLButtonElement>('[aria-controls="workspace-' + drawer + '"]')?.focus()
+  }
+
   const selectTask = useCallback((id: string, focusTimeline = true) => {
     select(id)
     setApprovalFocus(undefined)
@@ -56,8 +67,8 @@ export function AppShell({ demo, api, retryVersion, retry }: AppShellProps) {
         toggleSidebar={panes.toggleSidebar} toggleInspector={panes.toggleInspector} focusApproval={focusApproval} />
       <ConnectionBanner retry={retry} />
       <Sidebar wide={showSidebar} selected={task?.id} select={selectTask} newTask={newTask} />
-      {(inspectorDrawer || sidebarDrawer) && <button type="button" className="workspace-scrim" tabIndex={-1}
-        onClick={sidebarDrawer ? closeSidebar : closeInspector} aria-label={sidebarDrawer ? 'Close task drawer' : 'Close inspector drawer'} />}
+      {drawer && <button type="button" className="workspace-scrim" tabIndex={-1}
+        onClick={dismissDrawer} aria-label={sidebarDrawer ? 'Close task drawer' : 'Close inspector drawer'} />}
       <Timeline task={task} api={api} newTask={newTask} approvalFocus={approvalFocus} inert={inspectorDrawer || sidebarDrawer}
         waitingForTask={selected !== undefined && task === undefined} />
       <ApprovalAnnouncements />

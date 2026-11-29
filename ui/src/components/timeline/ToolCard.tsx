@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import type { Api } from '../../api/client.ts'
-import type { JsonValue } from '../../api/types.ts'
+import type { JsonValue, ObservedAction } from '../../api/types.ts'
 import { cn } from '../../lib/cn.ts'
 import type { ProjectedApproval, ToolCall } from '../../state/model.ts'
 import { useStore } from '../../state/store.ts'
@@ -14,9 +14,27 @@ import { PolicyEvidence } from './PolicyEvidence.tsx'
 import { ToolResult } from './ToolResult.tsx'
 
 const categories = new Map<string, IconName>([
-  ['read', 'file'], ['write', 'diff'], ['edit', 'diff'], ['delete', 'x'], ['network', 'signal'], ['test', 'play'], ['git', 'git-branch'],
+  ['read', 'file'], ['write', 'diff'], ['edit', 'diff'], ['delete', 'x'], ['network', 'signal'], ['test', 'play'], ['vcs', 'git-branch'],
 ])
 const tones: Readonly<Record<string, ChipTone>> = { allow: 'ok', deny: 'deny', escalate: 'warn' }
+const protocolTitles = new Map([
+  ['commandExecution', 'Shell'], ['fileChange', 'Edit'], ['webSearch', 'Search'],
+  ['mcpToolCall', 'MCP tool'], ['dynamicToolCall', 'Tool call'], ['execute', 'Shell'],
+])
+const actionTitles = new Map([
+  ['fs.read', 'Read'], ['fs.write', 'Edit'], ['fs.delete', 'Delete'],
+  ['net.fetch', 'Fetch'], ['proc.exec', 'Shell'],
+])
+const categoryTitles = new Map([
+  ['read', 'Read'], ['write', 'Edit'], ['edit', 'Edit'], ['delete', 'Delete'],
+  ['network', 'Fetch'], ['test', 'Test'], ['vcs', 'Git'], ['exec', 'Shell'],
+])
+
+function displayTitle(raw: string, action?: ObservedAction) {
+  const fallback = protocolTitles.get(raw)
+  if (!fallback) return raw
+  return (action && (actionTitles.get(action.operation) ?? categoryTitles.get(action.category))) ?? fallback
+}
 
 function objectValue(input: JsonValue | undefined, key: string) {
   return input && typeof input === 'object' && !Array.isArray(input) ? input[key] : undefined
@@ -49,13 +67,15 @@ function Card({ tool, api }: { tool: ToolCall; api: Api }) {
   const action = tool.request?.action
   const cava = action && 'operation' in action ? action : undefined
   const glyph = cava?.category ? categories.get(cava.category) ?? 'terminal' : 'terminal'
-  const name = tool.request?.tool || approval?.tool || 'Tool call'
+  const raw = tool.request?.tool || approval?.tool || 'Tool call'
+  const name = displayTitle(raw, cava)
 
   return (
     <article className="tool-card" aria-label={name + (target ? ', ' + target : '')} data-tool-key={tool.key}>
       <header className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <Icon name={glyph} size={20} className="text-fg-2" />
         <h3 className="min-w-0 font-semibold wrap-anywhere">{name}</h3>
+        {name !== raw && <code className="text-xs wrap-anywhere text-fg-3">{raw}</code>}
         {cava && <span className="flex flex-wrap gap-x-2 text-xs text-fg-2">
           <span className="wrap-anywhere">{cava.category}</span>
           {cava.reversible !== undefined && <span>{cava.reversible ? 'reversible' : 'irreversible'}</span>}

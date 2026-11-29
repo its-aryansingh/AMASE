@@ -7,6 +7,7 @@ import { Button } from '../primitives/Button.tsx'
 import { Chip } from '../primitives/Chip.tsx'
 import { Icon } from '../primitives/Icon.tsx'
 import { count, decimal, usd } from './format.ts'
+import { ShortcutHelp } from './ShortcutHelp.tsx'
 import { ThemeButton } from './ThemeButton.tsx'
 import { useAudit } from './useAudit.ts'
 
@@ -35,7 +36,7 @@ function Ledger({ api, retryVersion }: Pick<TopStripProps, 'api' | 'retryVersion
   return (
     <details className="ledger-error" open>
       <summary className="list-none"><Chip tone="deny"><Icon name="alert" />{result ? 'Chain broken' : 'Ledger unavailable'}</Chip></summary>
-      {error && <p role="alert" className="ledger-error-message">{error}</p>}
+      {error && <p className="ledger-error-message">{error}</p>}
     </details>
   )
 }
@@ -72,13 +73,14 @@ export function TopStrip({ api, demo, retryVersion, sidebar, inspector, toggleSi
         <div className="shell-metric text-signal"><dt className="sr-only">Signals</dt><dd className="flex items-center gap-1.5"><Icon name="signal" />{count(signals)} {signals === 1 ? 'signal' : 'signals'}</dd></div>
       </dl>
       <div className="flex shrink-0 items-center gap-1.5">
-        <div className="shell-ledger mr-1"><Ledger api={api} retryVersion={retryVersion} /></div>
+        <div className="shell-ledger mr-1" aria-live="polite"><Ledger api={api} retryVersion={retryVersion} /></div>
         <Button size="sm" className={cn('approval-counter', Boolean(first) && 'text-warn')} disabled={!first}
           aria-label={count(pending.length) + ' pending ' + approvalLabel} title={first ? 'Focus earliest pending approval' : 'No pending approvals'}
           onClick={() => { if (first) focusApproval(first) }}>
           <Icon name="clock" />{count(pending.length)}<span className="approval-counter-label">{approvalLabel}</span>
         </Button>
         <ThemeButton />
+        <ShortcutHelp />
         <Button variant="ghost" size="sm" className="pane-toggle" onClick={toggleInspector}
           aria-label={inspector ? 'Close inspector' : 'Open inspector'} aria-expanded={inspector} aria-controls="workspace-inspector"
           aria-keyshortcuts="]" title="Toggle inspector (])">

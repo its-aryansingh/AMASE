@@ -56,8 +56,8 @@ export function Composer({ api, task }: { api: Api; task: ProjectedTask }) {
             <Icon name="play" />{sending ? 'Sending…' : waiting ? 'Queued…' : 'Send turn'}<Kbd>Ctrl/⌘ Enter</Kbd>
           </Button>
         </div>
-        {error !== undefined && <p role="alert" className="workspace-error composer-error">{error}</p>}
-        {controls?.interruptError !== undefined && <p role="alert" className="workspace-error composer-error">{controls.interruptError}</p>}
+        {error !== undefined && <p role="status" className="workspace-error composer-error">{error}</p>}
+        {controls?.interruptError !== undefined && <p role="status" className="workspace-error composer-error">{controls.interruptError}</p>}
       </form>
     </footer>
   )

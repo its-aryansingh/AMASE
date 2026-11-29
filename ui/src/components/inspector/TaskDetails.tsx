@@ -9,10 +9,10 @@ const percent = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
 const usd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 6 })
 const rows = [
   { key: 'id', label: 'Task ID', copy: true },
+  { key: 'branch', label: 'Branch' },
+  { key: 'model', label: 'Model' },
   { key: 'harness', label: 'Harness' },
   { key: 'agent', label: 'Agent' },
-  { key: 'model', label: 'Model' },
-  { key: 'branch', label: 'Branch' },
   { key: 'worktree', label: 'Worktree' },
   { key: 'base_ref', label: 'Base ref' },
   { key: 'session', label: 'Session', copy: true },

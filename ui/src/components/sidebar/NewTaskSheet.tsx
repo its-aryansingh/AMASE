@@ -87,7 +87,7 @@ function TaskForm({ api, close, created, sending, setSending }: Omit<SheetProps,
         </div>
       </fieldset>
       {!repos.size && <p className="text-fg-2">Start the daemon with <code>amase serve --repo &lt;dir&gt;</code> to register a repository.</p>}
-      {error !== undefined && <p role="alert" className="workspace-error">{error}</p>}
+      {error !== undefined && <p role="status" className="workspace-error">{error}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
         <Button onClick={close} disabled={sending}>Cancel</Button>
         <Button type="submit" variant="primary" disabled={!ready || sending} aria-keyshortcuts="Control+Enter Meta+Enter">

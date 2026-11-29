@@ -31,7 +31,7 @@ export function Marker({ event }: { event: TimelineEvent }) {
     }
     case 'CriticReport': return <div className="timeline-marker"><Icon name="file" />Critic report recorded</div>
     case 'SessionEnded':
-      return <p className="workspace-error"><span className="font-semibold">Session ended</span>{event.data.reason && ' · ' + event.data.reason}</p>
+      return <p role="status" className="workspace-error"><span className="font-semibold">Session ended</span>{event.data.reason && ' · ' + event.data.reason}</p>
     default: return null
   }
 }

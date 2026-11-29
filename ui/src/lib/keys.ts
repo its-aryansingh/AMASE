@@ -10,7 +10,7 @@ function dispatch(event: KeyboardEvent) {
   const target = event.target
   if (target instanceof HTMLElement &&
     (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"], dialog'))) return
-  if (document.querySelector('dialog:modal')) return
+  if (document.querySelector('dialog:modal, :popover-open')) return
 
   const entries = bindings.get(event.key)
   if (!entries) return

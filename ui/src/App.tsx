@@ -40,7 +40,7 @@ function StartupView() {
   return (
     <main className="grid min-h-dvh place-items-center p-6">
       {startup.status === 'error'
-        ? <p role="alert" className="text-deny">The workspace could not start. Reload the page to try again.</p>
+        ? <p role="status" className="text-deny">The workspace could not start. Reload the page to try again.</p>
         : <Spinner label="Opening workspace…" />}
     </main>
   )

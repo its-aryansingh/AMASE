@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { Api } from '../../api/client.ts'
 import type { ProjectedTask, TimelineItem } from '../../state/model.ts'
 import { useStore } from '../../state/store.ts'
@@ -18,16 +19,17 @@ const emptyItems: readonly TimelineItem[] = []
 
 function DroppedEvents() {
   const dropped = useStore((state) => state.dropped.get('low') ?? 0)
-  return dropped > 0 ? <p className="timeline-marker border-warn-line bg-warn-bg text-warn">
+  return dropped > 0 ? <p role="status" className="timeline-marker border-warn-line bg-warn-bg text-warn">
     <Icon name="alert" />{count(dropped)} low-priority {dropped === 1 ? 'event' : 'events'} dropped
   </p> : null
 }
 
-function TaskTimeline({ task, api, approvalFocus, newTask }: {
+function TaskTimeline({ task, api, approvalFocus, newTask, recoveryBanner }: {
   task: ProjectedTask
   api: Api
   approvalFocus?: { id: string }
   newTask: () => void
+  recoveryBanner: ReactNode
 }) {
   const controls = useTurnControls(api, task)
   const items = useStore((state) => state.timelines.get(task.id)) ?? emptyItems
@@ -57,9 +59,9 @@ function TaskTimeline({ task, api, approvalFocus, newTask }: {
         <h1 className="timeline-task-title mt-1.5 text-xl leading-snug font-semibold wrap-anywhere" title={task.prompt}>{task.prompt}</h1>
       </header>
       <div className="timeline-viewport">
-        <div className="timeline-scroll" ref={scroll} onScroll={follow.onScroll} tabIndex={0} aria-label="Task journal">
+        <div className="timeline-scroll" ref={scroll} onScroll={follow.onScroll} tabIndex={0} role="region" aria-label="Task journal">
           <div className="workspace-timeline timeline-content pt-1" ref={follow.content}>
-            <RecoveryBanner />
+            {recoveryBanner}
             <DroppedEvents />
             {task.turns.length === 0 && <EmptyState state="no-turns" newTask={newTask} />}
             {task.turns.map((turn) => {
@@ -91,15 +93,18 @@ export function Timeline({ task, api, newTask, waitingForTask, approvalFocus, in
   approvalFocus?: { id: string }
 }) {
   const connection = useStore((state) => state.connection.status)
+  const [dismissedRecovery, setDismissedRecovery] = useState<number>()
+  const recoveryBanner = <RecoveryBanner dismissed={dismissedRecovery} dismiss={setDismissedRecovery} />
   const emptyMode = connection === 'connecting' || connection === 'replaying' ? 'loading'
     : connection !== 'online' ? 'offline' : waitingForTask ? 'waiting' : 'no-tasks'
 
   return (
     <main className="workspace-main" id="workspace-main" tabIndex={-1} inert={inert}>
-      {task ? <TaskTimeline key={task.id} task={task} api={api} newTask={newTask} approvalFocus={approvalFocus} /> :
-        <div className="timeline-scroll" tabIndex={0}>
+      {task ? <TaskTimeline key={task.id} task={task} api={api} newTask={newTask} approvalFocus={approvalFocus}
+        recoveryBanner={recoveryBanner} /> :
+        <div className="timeline-scroll" tabIndex={0} role="region" aria-label="Task journal">
           <div className="workspace-timeline timeline-content">
-            <RecoveryBanner />
+            {recoveryBanner}
             <DroppedEvents />
             <EmptyState state={emptyMode} newTask={newTask} />
           </div>

@@ -40,7 +40,7 @@ function TurnDiff({ api, taskId, turn }: { api: Api; taskId: string; turn: numbe
       {!result ? (
         <div className="rounded-md border border-line bg-bg-0 p-3"><Spinner label="Loading changes…" /></div>
       ) : 'error' in result ? (
-        <div role="alert" className="flex items-start gap-2 rounded-md border border-deny-line bg-deny-bg p-3">
+        <div role="status" className="flex items-start gap-2 rounded-md border border-deny-line bg-deny-bg p-3">
           <Icon name="alert" className="mt-0.5 text-deny" />
           <p className="whitespace-pre-wrap wrap-anywhere">{result.error}</p>
         </div>
@@ -58,15 +58,17 @@ interface DiffViewProps {
   taskId: string
   turns: readonly ProjectedTurn[]
   turn?: ProjectedTurn
+  running: boolean
   onTurnChange: (turn: number) => void
   onRewind: () => void
 }
 
-export function DiffView({ api, taskId, turns, turn, onTurnChange, onRewind }: DiffViewProps) {
+export function DiffView({ api, taskId, turns, turn, running, onTurnChange, onRewind }: DiffViewProps) {
   if (!turn) return <p className="px-4 py-3 text-fg-2">This task has no turns yet.</p>
 
   const pre = turn.checkpoints?.pre
   const post = turn.checkpoints?.post
+  const waiting = turn.status === 'running' && !post
   return (
     <>
       <div className="shrink-0 px-4 py-3">
@@ -83,12 +85,15 @@ export function DiffView({ api, taskId, turns, turn, onTurnChange, onRewind }: D
           </div>
         )}
       </div>
-      <TurnDiff key={JSON.stringify([turn.session, turn.n, post])} api={api} taskId={taskId} turn={turn.n} />
+      {waiting
+        ? <p role="status" className="flex-1 px-4 pb-4 text-fg-2">Changes will appear when the turn finishes.</p>
+        : <TurnDiff key={JSON.stringify([turn.session, turn.n, post])} api={api} taskId={taskId} turn={turn.n} />}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3">
-        <Button size="sm" onClick={onRewind} disabled={!pre} aria-keyshortcuts="R">
-          <Icon name="rewind" /> Rewind to turn {turn.n} pre…
+        <Button size="sm" onClick={onRewind} disabled={!pre || running} aria-keyshortcuts={pre && !running ? 'r' : undefined}>
+          <Icon name="rewind" /> Rewind to turn {turn.n} pre… {pre && !running && <Kbd aria-hidden="true">r</Kbd>}
         </Button>
-        {pre ? <Kbd>r</Kbd> : <span className="text-xs text-fg-2">No pre checkpoint</span>}
+        {running ? <span className="text-xs text-fg-2">Turn in progress</span>
+          : !pre && <span className="text-xs text-fg-2">No pre checkpoint</span>}
       </div>
     </>
   )

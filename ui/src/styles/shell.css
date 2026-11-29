@@ -48,6 +48,7 @@
     background: var(--bg-1);
   }
   .workspace-inspector[hidden] { display: none; }
+  .workspace-main:focus-visible, .workspace-sidebar:focus-visible, .workspace-inspector:focus-visible { outline-offset: -2px; }
   .workspace-scrim {
     position: absolute;
     grid-area: main;
@@ -70,6 +71,20 @@
   .shell-metric { display: flex; align-items: center; gap: .4rem; white-space: nowrap; }
   .shell-metric dt { color: var(--fg-2); }
   .workspace-stream { white-space: nowrap; }
+  .shortcut-help {
+    position: fixed;
+    inset: 48px .75rem auto auto;
+    margin: 0;
+    width: min(18rem, calc(100vw - 1.5rem));
+    max-height: calc(100dvh - 60px);
+    overflow: auto;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    padding: .65rem .9rem .9rem;
+    background: var(--bg-1);
+    color: var(--fg-1);
+    box-shadow: var(--panel-shadow);
+  }
 
   .ledger-error { position: relative; }
   .ledger-error-message {

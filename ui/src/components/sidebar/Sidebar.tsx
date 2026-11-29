@@ -46,7 +46,7 @@ export function Sidebar({ wide, selected, select, newTask }: {
 
   const showGroups = wide && (repos.size > 1 || groups.size > 1)
   return (
-    <aside className="workspace-sidebar" aria-label="Tasks" id="workspace-sidebar" aria-busy={loading && tasks.size === 0}>
+    <aside className="workspace-sidebar" aria-label="Tasks" id="workspace-sidebar" tabIndex={-1} aria-busy={loading && tasks.size === 0}>
       <div className={cn('pane-heading sidebar-heading', !wide && 'justify-center px-0')}>
         <h2 className={cn('font-semibold', !wide && 'sr-only')}>Tasks</h2>
         <Button size="sm" variant="ghost" onClick={newTask} className={cn('new-task-button', !wide && 'pane-toggle')}
