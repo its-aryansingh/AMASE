@@ -3,6 +3,7 @@ package waste
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -76,5 +77,40 @@ func TestMalformedMessageEnvelope(t *testing.T) {
 	}
 	if r.Entries != 3 || r.SkippedLines != 6 || r.AssistantTurns != 1 || r.TotalTokens != 7 {
 		t.Fatalf("unexpected envelope accounting: %+v", r)
+	}
+}
+
+func TestBashResultFingerprintUsesCompletion(t *testing.T) {
+	for _, tc := range []struct {
+		name, command string
+		metadata      [3]string
+		wantRepeat    bool
+	}{
+		{"different test outcomes", "go test", [3]string{`{"exitCode":0}`, `{"exitCode":1}`, `{"exitCode":0}`}, false},
+		{"different non-test outcomes", "git show", [3]string{`{"exitCode":0}`, `{"exitCode":1}`, `{"exitCode":0}`}, false},
+		{"different failing codes", "go test", [3]string{`{"exitCode":1}`, `{"exitCode":2}`, `{"exitCode":1}`}, false},
+		{"interrupted vs background vs completed", "git show", [3]string{`{"interrupted":true}`, `{"backgroundTaskId":"b1"}`, `{"exitCode":0}`}, false},
+		{"identical failing completions", "go test", [3]string{`{"exitCode":1}`, `{"exitCode":1}`, `{"exitCode":1}`}, true},
+		{"identical passing completions", "go test", [3]string{`{"exitCode":0}`, `{"exitCode":0}`, `{"exitCode":0}`}, true},
+		{"background ids normalize", "git show", [3]string{`{"backgroundTaskId":"b1"}`, `{"backgroundTaskId":"b2"}`, `{"backgroundTaskId":"b3"}`}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var input strings.Builder
+			for i, meta := range tc.metadata {
+				id := fmt.Sprintf("toolu_%d", i)
+				fmt.Fprintf(&input, "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":%q,\"name\":\"Bash\",\"input\":{\"command\":%q}}]}}\n", id, tc.command)
+				fmt.Fprintf(&input, "{\"type\":\"user\",\"toolUseResult\":%s,\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":%q,\"content\":\"same output\"}]}}\n", meta, id)
+			}
+			r, err := analyze(t.Context(), "bash.jsonl", strings.NewReader(input.String()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.ToolCalls != 3 || r.ToolErrors != 0 || (r.Signal != nil) != tc.wantRepeat {
+				t.Fatalf("unexpected result accounting: %+v", r)
+			}
+			if r.Signal != nil && *r.Signal != (Signal{Kind: "repeat_call", Line: 6}) {
+				t.Fatalf("unexpected repeat: %+v", r.Signal)
+			}
+		})
 	}
 }

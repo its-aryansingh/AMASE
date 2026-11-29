@@ -82,15 +82,15 @@ func TestBashTestOutcome(t *testing.T) {
 		{`"ok"`, `{"backgroundTaskId":"b1","exitCode":0}`, false, testUnknown},
 		{`"ok"`, "", true, testFailed},
 	} {
-		got := bashTestOutcome(json.RawMessage(tc.content), json.RawMessage(tc.metadata), &tc.toolError)
+		got := bashCompletion(json.RawMessage(tc.content), json.RawMessage(tc.metadata), &tc.toolError).Outcome
 		if got != tc.want {
 			t.Errorf("outcome(%s, %s, %v) = %d, want %d", tc.content, tc.metadata, tc.toolError, got, tc.want)
 		}
 	}
-	if got := bashTestOutcome(nil, nil, nil); got != testUnknown {
+	if got := bashCompletion(nil, nil, nil).Outcome; got != testUnknown {
 		t.Errorf("missing completion evidence = %d, want unknown", got)
 	}
-	if got := bashTestOutcome(json.RawMessage(`""`), nil, nil); got != testPassed {
+	if got := bashCompletion(json.RawMessage(`""`), nil, nil).Outcome; got != testPassed {
 		t.Errorf("empty completed output = %d, want passed", got)
 	}
 }

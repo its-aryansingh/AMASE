@@ -180,7 +180,13 @@ const (
 	testFailed
 )
 
-func bashTestOutcome(content, metadata json.RawMessage, toolError *bool) testOutcome {
+type bashStatus struct {
+	Outcome  testOutcome
+	State    string
+	ExitCode int
+}
+
+func bashCompletion(content, metadata json.RawMessage, toolError *bool) bashStatus {
 	var details struct {
 		Interrupted      bool   `json:"interrupted"`
 		ExitCode         *int   `json:"exitCode"`
@@ -188,26 +194,29 @@ func bashTestOutcome(content, metadata json.RawMessage, toolError *bool) testOut
 	}
 	isError := toolError != nil && *toolError
 	if json.Unmarshal(metadata, &details) == nil {
-		if details.Interrupted || details.BackgroundTaskID != "" {
-			return testUnknown
+		if details.Interrupted {
+			return bashStatus{Outcome: testUnknown, State: "interrupted"}
+		}
+		if details.BackgroundTaskID != "" {
+			return bashStatus{Outcome: testUnknown, State: "background"}
 		}
 		if details.ExitCode != nil {
 			if isError || *details.ExitCode != 0 {
-				return testFailed
+				return bashStatus{Outcome: testFailed, State: "failed", ExitCode: *details.ExitCode}
 			}
-			return testPassed
+			return bashStatus{Outcome: testPassed, State: "passed"}
 		}
 	}
 	if isError || bashFailure(content) {
-		return testFailed
+		return bashStatus{Outcome: testFailed, State: "failed"}
 	}
 	if toolError != nil || (len(content) > 0 && string(content) != "null") {
-		return testPassed
+		return bashStatus{Outcome: testPassed, State: "passed"}
 	}
-	return testUnknown
+	return bashStatus{Outcome: testUnknown, State: "unknown"}
 }
 
-// Only inspect Bash test output for an explicit nonzero status. Tool error
+// Only inspect Bash output for an explicit nonzero status. Tool error
 // accounting uses the structured is_error flag independently of this hint.
 func bashFailure(raw json.RawMessage) bool {
 	var text string

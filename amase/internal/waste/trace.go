@@ -40,6 +40,7 @@ type toolCall struct {
 	target      string
 	edit        bool
 	read        bool
+	bash        bool
 	test        bool
 	mutation    bool
 	result      *toolResult
@@ -238,6 +239,7 @@ func newToolCall(b block, line int) *toolCall {
 	case "Read", "NotebookRead":
 		call.read = true
 	case "Bash":
+		call.bash = true
 		command, _ := input["command"].(string)
 		call.test, call.mutation = inspectShell(command)
 	}
@@ -258,11 +260,16 @@ func newToolResult(b block, line int, call *toolCall, metadata json.RawMessage) 
 		toolError = nil
 	}
 	isError := toolError != nil && *toolError
-	result := &toolResult{line: line, call: call, isError: isError,
-		fingerprint: fingerprint("result", []any{isError, decodeValue(b.Content)})}
-	if call.test {
-		result.test = bashTestOutcome(b.Content, metadata, toolError)
+	result := &toolResult{line: line, call: call, isError: isError}
+	parts := []any{isError, decodeValue(b.Content)}
+	if call.bash {
+		status := bashCompletion(b.Content, metadata, toolError)
+		parts = append(parts, status)
+		if call.test {
+			result.test = status.Outcome
+		}
 	}
+	result.fingerprint = fingerprint("result", parts)
 	return result
 }
 
