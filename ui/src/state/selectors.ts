@@ -3,6 +3,11 @@ import type { AppState, ProjectedTask } from './model.ts'
 
 export type TaskChip = 'Needs approval' | 'Working' | 'Signal' | 'Error' | 'Interrupted' | 'Green' | 'Idle'
 
+export function eligibleRepos(state: AppState): ReadonlyMap<string, string> {
+  // The snapshot supplies historical labels before replay reaches the current boot.
+  return state.lastSeq < state.daemon.started_seq ? state.repos : state.bootRepos
+}
+
 export function taskChip(state: AppState, task: ProjectedTask): TaskChip {
   for (const approval of state.approvals.values()) {
     if (approval.task === task.id && approval.state === 'pending') return 'Needs approval'

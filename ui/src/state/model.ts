@@ -62,6 +62,7 @@ export interface AppState {
   recovery?: DaemonStartedData
   receiptGap: boolean
   repos: ReadonlyMap<string, string>
+  bootRepos: ReadonlyMap<string, string>
   tasks: ReadonlyMap<string, ProjectedTask>
   timelines: ReadonlyMap<string, readonly TimelineItem[]>
   tools: ReadonlyMap<string, ToolCall>
@@ -83,6 +84,7 @@ export function initialState(): AppState {
     daemon: { started_seq: 0, version: '', prev_shutdown: '', running: false },
     receiptGap: false,
     repos: new Map(),
+    bootRepos: new Map(),
     tasks: new Map(),
     timelines: new Map(),
     tools: new Map(),

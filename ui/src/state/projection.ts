@@ -88,14 +88,17 @@ function applyEvent(previous: AppState, event: AmaseEvent, writeTool: ToolWriter
         ...state,
         tasks: event.data.prev_shutdown === 'unclean' ? settleHookCompletions(state.tasks) : state.tasks,
         daemon: { started_seq: event.seq, version: event.data.version, prev_shutdown: event.data.prev_shutdown, running: true },
+        bootRepos: new Map(),
         recovery: event.data.prev_shutdown === 'unclean' ? event.data : undefined,
         receiptGap,
       }
     }
     case 'DaemonStopped':
       return { ...state, daemon: { ...state.daemon, running: false } }
-    case 'RepoRegistered':
-      return { ...state, repos: put(state.repos, event.data.repo_id, event.data.path) }
+    case 'RepoRegistered': {
+      const { repo_id: id, path } = event.data
+      return { ...state, repos: put(state.repos, id, path), bootRepos: put(state.bootRepos, id, path) }
+    }
     case 'TaskCreated': {
       const { task_id: id, repo_id, harness, agent, base_ref, prompt } = event.data
       const created: ProjectedTask = { id, repo_id, harness, agent, base_ref, prompt, createdAt: event.ts, turns: [], usage: emptyUsage(), signals: 0 }

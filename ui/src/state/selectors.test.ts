@@ -4,7 +4,25 @@ import { testEvent, testScope } from '../api/test-events.ts'
 import { emptyUsage, initialState } from './model.ts'
 import type { ProjectedTask } from './model.ts'
 import { project } from './projection.ts'
-import { cacheHitPercent, pendingApprovals, shadowPrice, taskChip } from './selectors.ts'
+import { cacheHitPercent, eligibleRepos, pendingApprovals, shadowPrice, taskChip } from './selectors.ts'
+
+test('only offers repositories registered since the latest daemon start', () => {
+  const boot = { pid: 1, version: '0.1.0', prev_shutdown: 'clean' } as const
+  const shared = { repo_id: 'shared', path: '/workspace/shared' }
+  const retired = { repo_id: 'retired', path: '/workspace/retired' }
+  const added = { repo_id: 'added', path: '/workspace/added' }
+  let state = project(initialState(), testEvent(1, 'DaemonStarted', boot))
+  state = project(state, testEvent(2, 'RepoRegistered', shared))
+  state = project(state, testEvent(3, 'RepoRegistered', retired))
+  assert.deepEqual([...eligibleRepos(state).keys()], ['shared', 'retired'])
+
+  state = project(state, testEvent(4, 'DaemonStarted', { ...boot, pid: 2 }))
+  assert.equal(eligibleRepos(state).size, 0)
+  state = project(state, testEvent(5, 'RepoRegistered', added))
+  state = project(state, testEvent(6, 'RepoRegistered', shared))
+  assert.deepEqual([...eligibleRepos(state)], [['added', added.path], ['shared', shared.path]])
+  assert.equal(state.repos.get('retired'), retired.path)
+})
 
 test('prioritizes approvals, working state, signals, terminal state and idle', () => {
   const turn = { n: 1, session: 'session-a', status: 'running', prompt: 'hello', signal: true }

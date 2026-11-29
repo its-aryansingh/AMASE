@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { Api } from '../../api/client.ts'
 import { apiErrorToast } from '../../api/errors.ts'
+import { eligibleRepos } from '../../state/selectors.ts'
 import type { Harness } from '../../api/types.ts'
 import { useStore } from '../../state/store.ts'
 import { Button } from '../primitives/Button.tsx'
@@ -27,7 +28,7 @@ function TaskForm({ api, close, created, sending, setSending }: Omit<SheetProps,
   sending: boolean
   setSending: (sending: boolean) => void
 }) {
-  const repos = useStore((state) => state.repos)
+  const repos = useStore(eligibleRepos)
   const [repo, setRepo] = useState('')
   const [harness, setHarness] = useState<Harness>('claude')
   const [prompt, setPrompt] = useState('')
