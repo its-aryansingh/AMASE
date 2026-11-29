@@ -50,6 +50,11 @@ func newIssueResolver(look cliLookup, run cliRunner) func(context.Context, strin
 		if err := json.Unmarshal(stdout, &result); err != nil {
 			return unavailableIssue("GitHub CLI returned an unexpected issue response.")
 		}
+		// gh resolves a pull-request number given an issues URL; say so instead
+		// of reporting the redirect as missing metadata.
+		if strings.Contains(result.URL, "/pull/") {
+			return unavailableIssue("That number is a pull request, not an issue. Paste an issue link.")
+		}
 		repo, number, ok := api.GitHubIssueLocation(result.URL)
 		if !ok || result.Number != number || strings.TrimSpace(result.Title) == "" {
 			return unavailableIssue("GitHub CLI returned incomplete issue metadata.")

@@ -56,6 +56,7 @@ func TestIssueResolverReturnsSafeErrors(t *testing.T) {
 		{name: "stderr", fail: true, stderr: firstLine + "\r\nignored", status: 502, code: "issue_unavailable", message: firstLine[:200]},
 		{name: "empty stderr", fail: true, status: 502, code: "issue_unavailable", message: "GitHub CLI could not read the issue."},
 		{name: "bad output", stdout: "not json", status: 502, code: "issue_unavailable", message: "GitHub CLI returned an unexpected issue response."},
+		{name: "pull request", stdout: `{"url":"https://github.com/owner/repo/pull/42","number":42,"title":"Fix Sum"}`, status: 502, code: "issue_unavailable", message: "That number is a pull request, not an issue. Paste an issue link."},
 		{name: "mismatched number", stdout: `{"url":"` + url + `","number":43,"title":"Fix Sum"}`, status: 502, code: "issue_unavailable", message: "GitHub CLI returned incomplete issue metadata."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
