@@ -76,7 +76,7 @@ export function AppShell({ demo, api, retryVersion, helloVersion, retry }: AppSh
         waitingForTask={selected !== undefined && task === undefined} />
       <ApprovalAnnouncements />
       <Inspector api={api} open={panes.showInspector} task={task} />
-      <NewTaskSheet open={newTaskOpen} api={api} close={() => setNewTaskOpen(false)} created={(id) => {
+      <NewTaskSheet open={newTaskOpen} api={api} compareEnabled={demo} close={() => setNewTaskOpen(false)} created={(id) => {
         selectTask(id)
         setNewTaskOpen(false)
       }} />

@@ -1,0 +1,43 @@
+@layer components {
+  .am-dialog.task-sheet { width: min(100% - 2rem, 38rem); }
+  .issue-fetch { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: start; }
+  .issue-fetch > .am-button { margin-top: calc(1.55em + .375rem); }
+  .issue-link {
+    max-width: 100%;
+    padding: .25rem .65rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg-2);
+    color: var(--info);
+    font-weight: 550;
+    overflow-wrap: anywhere;
+  }
+  .issue-link:hover { text-decoration: underline; }
+  .issue-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    padding: .5rem .65rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+  .issue-confirm > span { margin-inline-end: auto; }
+  .agent-picker { min-inline-size: 0; }
+  .agent-picker > legend { margin-block-end: .4rem; }
+  .agent-picker-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .agent-option, .agent-result {
+    display: flex;
+    align-items: flex-start;
+    gap: .55rem;
+    padding: .55rem .7rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    overflow-wrap: anywhere;
+  }
+  .agent-option { cursor: pointer; background: var(--bg-2); }
+  .agent-option:has(input:checked) { border-color: var(--info); background: var(--info-bg); }
+  .agent-option:has(input:disabled) { cursor: default; background: var(--bg-1); color: var(--fg-2); }
+  .agent-option input { flex: none; accent-color: var(--info); margin-block-start: .23rem; }
+  .task-advanced > summary { width: fit-content; color: var(--fg-2); font-weight: 550; }
+}
