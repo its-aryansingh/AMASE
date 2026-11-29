@@ -53,6 +53,22 @@ func TestUIStaticSPAAndFallback(t *testing.T) {
 				}
 			})
 		}
+
+		t.Run("invalid byte range preserves plain 416 with Content-Range", func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "http://"+testHost+"/assets/app.js", nil)
+			req.Host = testHost
+			req.Header.Set("Range", "bytes=9999-")
+			w := doReq(t, h, req)
+			if w.Code != http.StatusRequestedRangeNotSatisfiable {
+				t.Fatalf("status %d, want 416", w.Code)
+			}
+			if cr := w.Header().Get("Content-Range"); cr != "bytes */18" {
+				t.Errorf("Content-Range = %q, want bytes */18", cr)
+			}
+			if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+				t.Errorf("Content-Type = %q, want text/plain", ct)
+			}
+		})
 	})
 
 	t.Run("missing UI or index.html serves built-in page", func(t *testing.T) {

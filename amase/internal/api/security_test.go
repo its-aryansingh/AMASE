@@ -18,8 +18,15 @@ func TestNewValidation(t *testing.T) {
 	}{
 		{"nil store", Options{Token: testToken, Addr: testAddr}},
 		{"empty token", Options{Store: src, Addr: testAddr}},
-		{"token with space", Options{Store: src, Token: "bad token", Addr: testAddr}},
-		{"token with semicolon", Options{Store: src, Token: "bad;token", Addr: testAddr}},
+		{"short token", Options{Store: src, Token: testToken[:31], Addr: testAddr}},
+		{"token with space", Options{Store: src, Token: testToken + " ", Addr: testAddr}},
+		{"token with semicolon", Options{Store: src, Token: testToken + ";", Addr: testAddr}},
+		{"token with backslash", Options{Store: src, Token: testToken + `\`, Addr: testAddr}},
+		{"token with quote", Options{Store: src, Token: testToken + `"`, Addr: testAddr}},
+		{"token with plus", Options{Store: src, Token: testToken + "+", Addr: testAddr}},
+		{"token with slash", Options{Store: src, Token: testToken + "/", Addr: testAddr}},
+		{"token with padding", Options{Store: src, Token: testToken + "=", Addr: testAddr}},
+		{"token with non-ASCII letter", Options{Store: src, Token: testToken + "é", Addr: testAddr}},
 		{"empty addr", Options{Store: src, Token: testToken}},
 		{"addr missing port", Options{Store: src, Token: testToken, Addr: "127.0.0.1"}},
 		{"addr port zero", Options{Store: src, Token: testToken, Addr: "127.0.0.1:0"}},
@@ -343,6 +350,25 @@ func TestClaudeHookMountAndHardening(t *testing.T) {
 		getHookAuthed := newAuthedGet("/hooks/claude/hook-tok-1")
 		if gw := doReq(t, h, getHookAuthed); gw.Code != http.StatusMethodNotAllowed {
 			t.Fatalf("authed GET hook returned %d, want 405", gw.Code)
+		}
+	})
+
+	t.Run("preserves native plain-text error from hook handler", func(t *testing.T) {
+		hookHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "plain hook error", http.StatusBadRequest)
+		})
+		h := newTestHandler(t, Options{Hooks: hookHandler})
+		req := httptest.NewRequest(http.MethodPost, "http://"+testHost+"/hooks/claude/hook-tok-1", strings.NewReader(`{}`))
+		req.Host = testHost
+		w := doReq(t, h, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400", w.Code)
+		}
+		if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+			t.Errorf("Content-Type = %q, want text/plain", ct)
+		}
+		if !strings.Contains(w.Body.String(), "plain hook error") {
+			t.Errorf("body = %q, want plain hook error", w.Body.String())
 		}
 	})
 

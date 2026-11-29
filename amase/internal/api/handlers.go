@@ -132,6 +132,7 @@ func (s *server) handleClaudeHook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
 		return
 	}
+	// Claude Code consumes the hook handler's native responses, including errors.
 	s.hooks.ServeHTTP(w, r)
 }
 

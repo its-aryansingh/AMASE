@@ -105,5 +105,6 @@ func (s *server) serveUIFile(w http.ResponseWriter, r *http.Request, name string
 		}
 		rs = bytes.NewReader(b)
 	}
+	// Static assets use ServeContent's native errors and range headers.
 	http.ServeContent(w, r, path.Base(name), info.ModTime(), rs)
 }

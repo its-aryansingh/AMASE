@@ -21,7 +21,7 @@ import (
 var _ Source = (*store.Store)(nil)
 
 const (
-	testToken = "test-boot-token-0123456789"
+	testToken = "Test-boot_token-0123456789abcdef"
 	testAddr  = "127.0.0.1:7337"
 	testHost  = "127.0.0.1:7337"
 )

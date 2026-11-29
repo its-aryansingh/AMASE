@@ -25,7 +25,7 @@ type Options struct {
 	Verify   func(ctx context.Context) (AuditResult, error)
 	Hooks    http.Handler
 	UI       fs.FS
-	Token    string
+	Token    string // At least 32 characters from the unpadded base64url alphabet.
 	Addr     string
 	Repos    map[string]string
 	Version  string
@@ -106,7 +106,9 @@ func New(o Options) (http.Handler, error) {
 	if o.Store == nil {
 		return nil, errors.New("api: store is required")
 	}
-	if o.Token == "" || strings.ContainsAny(o.Token, " \t\r\n;") {
+	if len(o.Token) < 32 || strings.ContainsFunc(o.Token, func(r rune) bool {
+		return !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' || r == '-')
+	}) {
 		return nil, errors.New("api: valid token is required")
 	}
 	port, err := parseBoundPort(o.Addr)
