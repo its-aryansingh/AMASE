@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Api } from '../../api/client.ts'
 import type { ProjectedTask, TimelineItem } from '../../state/model.ts'
+import { eligibleRepos } from '../../state/selectors.ts'
 import { useStore } from '../../state/store.ts'
 import { groupTimelineByTurn, turnKey } from '../../state/timeline.ts'
 import { Button } from '../primitives/Button.tsx'
@@ -93,10 +94,12 @@ export function Timeline({ task, api, newTask, waitingForTask, approvalFocus, in
   approvalFocus?: { id: string }
 }) {
   const connection = useStore((state) => state.connection.status)
+  const hasEligibleRepo = useStore((state) => eligibleRepos(state).size > 0)
   const [dismissedRecovery, setDismissedRecovery] = useState<number>()
   const recoveryBanner = <RecoveryBanner dismissed={dismissedRecovery} dismiss={setDismissedRecovery} />
   const emptyMode = connection === 'connecting' || connection === 'replaying' ? 'loading'
-    : connection !== 'online' ? 'offline' : waitingForTask ? 'waiting' : 'no-tasks'
+    : connection !== 'online' ? 'offline' : waitingForTask ? 'waiting'
+    : hasEligibleRepo ? 'no-tasks' : 'no-repos'
 
   return (
     <main className="workspace-main" id="workspace-main" tabIndex={-1} inert={inert}>

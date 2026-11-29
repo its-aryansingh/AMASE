@@ -3,6 +3,7 @@ import { cn } from '../../lib/cn.ts'
 import { registerKey } from '../../lib/keys.ts'
 import type { ProjectedTask } from '../../state/model.ts'
 import { useNow } from '../../state/now.tsx'
+import { eligibleRepos } from '../../state/selectors.ts'
 import { useStore } from '../../state/store.ts'
 import { Button } from '../primitives/Button.tsx'
 import { Icon } from '../primitives/Icon.tsx'
@@ -30,6 +31,7 @@ export function Sidebar({ wide, selected, select, newTask }: {
 }) {
   const tasks = useStore((state) => state.tasks)
   const repos = useStore((state) => state.repos)
+  const availableRepos = useStore(eligibleRepos)
   const loading = useStore((state) => state.connection.status === 'connecting' || state.connection.status === 'replaying')
   const now = useNow(5000)
   const groups = useMemo(() => groupTasks(tasks), [tasks])
@@ -47,6 +49,8 @@ export function Sidebar({ wide, selected, select, newTask }: {
   }, [ordered, select, selected])
 
   const showGroups = wide && (repos.size > 1 || groups.size > 1)
+  const labels = tasks.size > 0 ? repos : availableRepos
+  const onlyPath = labels.size === 1 ? labels.values().next().value : undefined
   const notReadyReason = useCommandsDisabledReason()
   return (
     <aside className="workspace-sidebar" aria-label="Tasks" id="workspace-sidebar" tabIndex={-1} aria-busy={loading && tasks.size === 0}>
@@ -62,14 +66,16 @@ export function Sidebar({ wide, selected, select, newTask }: {
           )}
         </DisabledTooltip>
       </div>
-      {wide && repos.size === 1 && <div className="sidebar-repo" title={[...repos.values()][0]}>
-        <Icon name="folder" /><span className="truncate">{repoName([...repos.values()][0] ?? '')}</span>
+      {wide && onlyPath !== undefined && <div className="sidebar-repo" title={onlyPath}>
+        <Icon name="folder" /><span className="truncate">{repoName(onlyPath)}</span>
       </div>}
       {loading && tasks.size === 0 && <div className="grid gap-1.5 p-2" aria-hidden="true">
         {[0, 1, 2].map((row) => <div className={cn('task-skeleton rounded-md bg-bg-2', wide ? 'h-14' : 'h-8')} key={row} />)}
       </div>}
-      {wide && !loading && repos.size === 0 && <p className="px-4 py-3 text-fg-2">Register a repository with <code>amase serve --repo &lt;dir&gt;</code>.</p>}
-      {wide && !loading && repos.size > 0 && tasks.size === 0 && <p className="px-4 py-3 text-fg-2">No tasks in this workspace.</p>}
+      {wide && !loading && availableRepos.size === 0 && <p className="px-4 py-3 text-fg-2 wrap-anywhere">
+        No repositories registered — start <code>amase serve --repo &lt;dir&gt;</code>.
+      </p>}
+      {wide && !loading && availableRepos.size > 0 && tasks.size === 0 && <p className="px-4 py-3 text-fg-2">No tasks in this workspace.</p>}
       {[...groups].map(([repo, group]) => (
         <div key={repo}>
           {showGroups && <h3 className="sidebar-repo" title={repos.get(repo) ?? repo}>

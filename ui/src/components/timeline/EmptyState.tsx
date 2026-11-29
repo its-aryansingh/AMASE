@@ -6,7 +6,7 @@ import { DisabledTooltip } from '../primitives/Tooltip.tsx'
 import { useCommandsDisabledReason } from '../shell/commandState.ts'
 
 export function EmptyState({ state, newTask }: {
-  state: 'loading' | 'no-tasks' | 'no-turns' | 'offline' | 'waiting'
+  state: 'loading' | 'no-repos' | 'no-tasks' | 'no-turns' | 'offline' | 'waiting'
   newTask: () => void
 }) {
   const notReadyReason = useCommandsDisabledReason()
@@ -21,17 +21,24 @@ export function EmptyState({ state, newTask }: {
     <Icon name="alert" size={20} /><h1 className="font-semibold">Waiting for the event stream</h1>
     <p className="text-fg-2">Tasks will appear when the workspace reconnects.</p>
   </div>
+  if (state === 'no-repos') return <div className="timeline-empty">
+    <span className="timeline-empty-icon"><Icon name="folder" size={20} /></span>
+    <h1 className="text-lg font-semibold">No repositories registered</h1>
+    <p className="text-fg-2 wrap-anywhere">Start <code>amase serve --repo &lt;dir&gt;</code>.</p>
+  </div>
   return <div className="timeline-empty">
     <span className="timeline-empty-icon"><Icon name="workspace" size={20} /></span>
     <h1 className="text-lg font-semibold">No tasks yet</h1>
-    <p className="text-fg-2">Run <code>amase demo &lt;dir&gt;</code> to create a demo workspace.</p>
-    <DisabledTooltip reason={notReadyReason}>
-      {(describedby) => (
-        <Button className="mt-2" variant="primary" onClick={newTask} disabled={Boolean(notReadyReason)}
-          aria-keyshortcuts="n" aria-describedby={describedby} title={notReadyReason}>
-          <Icon name="plus" /> New task <Kbd>n</Kbd>
-        </Button>
-      )}
-    </DisabledTooltip>
+    <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-fg-2">
+      Start one with{' '}
+      <DisabledTooltip reason={notReadyReason}>
+        {(describedby) => (
+          <Button size="sm" variant="primary" onClick={newTask} disabled={Boolean(notReadyReason)}
+            aria-keyshortcuts="n" aria-describedby={describedby} title={notReadyReason}>
+            New task <Kbd aria-hidden="true">n</Kbd>
+          </Button>
+        )}
+      </DisabledTooltip>
+    </p>
   </div>
 }
