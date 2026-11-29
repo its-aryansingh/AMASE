@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { cn } from '../../lib/cn.ts'
 import { registerKey } from '../../lib/keys.ts'
-import type { ProjectedTask } from '../../state/model.ts'
 import { useNow } from '../../state/now.tsx'
 import { eligibleRepos } from '../../state/selectors.ts'
 import { useStore } from '../../state/store.ts'
@@ -12,30 +11,23 @@ import { DisabledTooltip } from '../primitives/Tooltip.tsx'
 import { useCommandsDisabledReason } from '../shell/commandState.ts'
 import { repoName } from '../shell/format.ts'
 import { TaskRow } from './TaskRow.tsx'
+import { groupTitle, sidebarGroups, sidebarTasks } from './taskGroups.ts'
 
-function groupTasks(tasks: ReadonlyMap<string, ProjectedTask>) {
-  const byRepo = new Map<string, ProjectedTask[]>()
-  for (const task of tasks.values()) {
-    const group = byRepo.get(task.repo_id)
-    if (group) group.push(task)
-    else byRepo.set(task.repo_id, [task])
-  }
-  return byRepo
-}
-
-export function Sidebar({ wide, selected, select, newTask }: {
+export function Sidebar({ wide, selected, selectedGroup, select, newTask, compare }: {
   wide: boolean
   selected?: string
+  selectedGroup?: string
   select: (id: string) => void
   newTask: () => void
+  compare: (group: string) => void
 }) {
   const tasks = useStore((state) => state.tasks)
   const repos = useStore((state) => state.repos)
   const availableRepos = useStore(eligibleRepos)
   const loading = useStore((state) => state.connection.status === 'connecting' || state.connection.status === 'replaying')
   const now = useNow(5000)
-  const groups = useMemo(() => groupTasks(tasks), [tasks])
-  const ordered = useMemo(() => [...groups.values()].flat(), [groups])
+  const groups = useMemo(() => sidebarGroups(tasks.values()), [tasks])
+  const ordered = useMemo(() => sidebarTasks(groups), [groups])
 
   useEffect(() => {
     function move(step: number) {
@@ -82,7 +74,30 @@ export function Sidebar({ wide, selected, select, newTask }: {
             <Icon name="folder" /><span className="truncate">{repoName(repos.get(repo) ?? repo)}</span>
           </h3>}
           <ul className={cn('grid gap-1 p-1.5', wide && 'px-2')}>
-            {group.map((task) => <TaskRow key={task.id} task={task} wide={wide} current={selected === task.id} now={now} select={select} />)}
+            {group.map((entry) => {
+              if (entry.kind === 'task') {
+                const task = entry.task
+                return <TaskRow key={task.id} task={task} wide={wide} current={!selectedGroup && selected === task.id} now={now} select={select} />
+              }
+              const first = entry.tasks[0]
+              if (!first) return null
+              const title = groupTitle(first)
+              return <li className="sidebar-comparison" key={entry.id} data-current={selectedGroup === entry.id}>
+                <div className={cn('sidebar-comparison-heading', !wide && 'justify-center')}>
+                  {wide && <div className="min-w-0">
+                    <p className="truncate font-semibold" title={title}>{title}</p>
+                    <p className="text-xs text-fg-2">{entry.tasks.length} {entry.tasks.length === 1 ? 'agent' : 'agents'}</p>
+                  </div>}
+                  <Button size="sm" variant="ghost" aria-label={'Compare ' + title}
+                    aria-current={selectedGroup === entry.id ? 'true' : undefined} title={'Compare ' + title}
+                    onClick={() => compare(entry.id)}>{wide ? 'Compare' : <Icon name="compare" />}</Button>
+                </div>
+                <ul className={cn('grid gap-1', wide && 'sidebar-comparison-tasks')}>
+                  {entry.tasks.map((task) => <TaskRow key={task.id} task={task} wide={wide}
+                    current={!selectedGroup && selected === task.id} grouped now={now} select={select} />)}
+                </ul>
+              </li>
+            })}
           </ul>
         </div>
       ))}

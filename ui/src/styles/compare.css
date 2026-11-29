@@ -54,6 +54,17 @@
   .compare-files li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .5rem; }
   .compare-files summary > span { margin-inline-start: .45rem; }
   .compare-actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-block-start: auto; padding-block-start: .35rem; }
+  .sidebar-comparison { min-width: 0; }
+  .sidebar-comparison-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .25rem;
+    min-width: 0;
+    padding: .35rem .2rem;
+  }
+  .sidebar-comparison[data-current="true"] > .sidebar-comparison-heading .am-button { color: var(--info); background: var(--info-bg); }
+  .sidebar-comparison-tasks { margin-inline-start: .45rem; padding-inline-start: .4rem; border-inline-start: 1px solid var(--line); }
 
   @media (1200px <= width < 1440px) {
     .compare-grid {

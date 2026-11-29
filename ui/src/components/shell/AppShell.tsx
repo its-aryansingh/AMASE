@@ -98,7 +98,8 @@ export function AppShell({ demo, api, retryVersion, helloVersion, retry }: AppSh
         newTask={commandsDisabledReason ? undefined : newTask}
         compare={task?.group ? () => { if (task.group) openComparison(task.group) } : undefined} />
       <ConnectionBanner retry={retry} />
-      <Sidebar wide={showSidebar} selected={task?.id} select={selectTask} newTask={newTask} />
+      <Sidebar wide={showSidebar} selected={task?.id} selectedGroup={mode.kind === 'compare' ? mode.group : undefined}
+        select={selectTask} newTask={newTask} compare={openComparison} />
       {drawer && <button type="button" className="workspace-scrim" tabIndex={-1}
         onClick={dismissDrawer} aria-label={sidebarDrawer ? 'Close task drawer' : 'Close inspector drawer'} />}
       {mode.kind === 'compare'

@@ -28,6 +28,7 @@ const glyphs = {
   moon: 'M11.4 3.2A6.9 6.9 0 1 0 16.8 12a6.2 6.2 0 0 1-5.4-8.8Z',
   sidebar: 'M3 4h14v12H3V4Zm5 0v12',
   inspector: 'M3 4h14v12H3V4Zm9 0v12',
+  compare: 'M3 4h5v12H3zm9 0h5v12h-5z',
   workspace: 'm3 6 7-3 7 3-7 3-7-3Zm0 4 7 3 7-3M3 14l7 3 7-3',
 } as const
 
