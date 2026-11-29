@@ -146,6 +146,9 @@ func serveWithDeps(args []string, stdout, stderr io.Writer, deps serveDeps) int 
 	if err != nil {
 		listener.Close()
 		warn("%s", runLine(err.Error()))
+		if errors.Is(err, errOTelStartup) {
+			return exitUsage
+		}
 		return exitCheck
 	}
 	reportRecovery(d.daemon, log, warn)

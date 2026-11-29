@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	"github.com/its-aryansingh/amase/internal/event"
 	"github.com/its-aryansingh/amase/internal/runtime"
 	"github.com/its-aryansingh/amase/internal/store"
+	"github.com/its-aryansingh/amase/internal/telemetry"
 )
 
 func TestOTelFlagParsing(t *testing.T) {
@@ -270,4 +272,126 @@ func (s otelTestSpan) attribute(key string) string {
 		}
 	}
 	return ""
+}
+
+func TestOTelFileFailFastOnServeAndRun(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		path func(t *testing.T) string
+	}{
+		{
+			name: "directory target",
+			path: func(t *testing.T) string { return t.TempDir() },
+		},
+		{
+			name: "missing parent directory",
+			path: func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing", "traces.jsonl") },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, mode := range []string{"serve", "run"} {
+				t.Run(mode, func(t *testing.T) {
+					repo, _ := runDemo(t)
+					badFile := tc.path(t)
+					var stdout, stderr bytes.Buffer
+					var code int
+					switch mode {
+					case "serve":
+						code = serveWithDeps(
+							[]string{"--repo", repo, "--addr", "127.0.0.1:0", "--otel-file", badFile},
+							&stdout, &stderr,
+							serveDeps{
+								adapters: otelTestAdapters(),
+								ui:       fstest.MapFS{"index.html": {Data: []byte("<title>amase</title>")}},
+							},
+						)
+					case "run":
+						code = runWithDeps(
+							[]string{"--repo", repo, "--task", "codex:noop", "--otel-file", badFile},
+							&stdout, &stderr,
+							runDeps{adapters: otelTestAdapters()},
+						)
+					}
+					if code != exitUsage || !strings.Contains(stderr.String(), "open telemetry file") {
+						t.Fatalf("%s exit=%d want=%d\nstdout=%s\nstderr=%s", mode, code, exitUsage, stdout.String(), stderr.String())
+					}
+
+					// The failed startup must have closed the daemon so the state lock is free.
+					second, err := newDaemon(daemonOptions{})
+					if err != nil {
+						t.Fatalf("%s leaked daemon lock after otel-file failure: %v", mode, err)
+					}
+					if got := second.Store.State().Daemon.PrevShutdown; got != event.ShutdownClean {
+						t.Errorf("second daemon prev_shutdown = %q, want %q", got, event.ShutdownClean)
+					}
+					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					defer cancel()
+					if err := second.Close(ctx); err != nil {
+						t.Fatal(err)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestOTelOpenDaemonExporterErrorReleasesLock(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts otelOptions
+		want string
+	}{
+		{
+			name: "exporter factory error",
+			opts: otelOptions{
+				newExporter: func(io.Writer) (telemetry.Exporter, string, error) {
+					return nil, "", errors.New("boom exporter")
+				},
+			},
+			want: "boom exporter",
+		},
+		{
+			name: "nil exporter",
+			opts: otelOptions{
+				newExporter: func(io.Writer) (telemetry.Exporter, string, error) {
+					return nil, "custom", nil
+				},
+			},
+			want: "OTel exporter was not constructed",
+		},
+		{
+			name: "nil stdout writer",
+			opts: otelOptions{stdout: true},
+			want: "OTel stdout writer is nil",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("AMASE_HOME", filepath.Join(t.TempDir(), "state"))
+			var out io.Writer
+			var stderr bytes.Buffer
+			d, err := tc.opts.openDaemon(daemonOptions{}, &out, &stderr, func(string, ...any) {})
+			if d != nil {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				_ = d.Close(ctx)
+				cancel()
+				t.Fatalf("expected nil daemon on exporter construction error")
+			}
+			if !errors.Is(err, errOTelStartup) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want errOTelStartup wrapping %q", err, tc.want)
+			}
+
+			second, err := newDaemon(daemonOptions{})
+			if err != nil {
+				t.Fatalf("second daemon after exporter error failed (lock leaked?): %v", err)
+			}
+			if got := second.Store.State().Daemon.PrevShutdown; got != event.ShutdownClean {
+				t.Errorf("second daemon prev_shutdown = %q, want %q", got, event.ShutdownClean)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := second.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 }

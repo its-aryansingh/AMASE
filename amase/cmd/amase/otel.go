@@ -16,11 +16,22 @@ import (
 )
 
 type otelOptions struct {
-	endpoint *url.URL
-	file     string
-	stdout   bool
-	content  bool
+	endpoint    *url.URL
+	file        string
+	stdout      bool
+	content     bool
+	newExporter func(io.Writer) (telemetry.Exporter, string, error)
 }
+
+var errOTelStartup = errors.New("OTel startup failed")
+
+type otelStartupError struct {
+	err error
+}
+
+func (e otelStartupError) Error() string        { return e.err.Error() }
+func (e otelStartupError) Unwrap() error        { return e.err }
+func (e otelStartupError) Is(target error) bool { return target == errOTelStartup }
 
 func (o *otelOptions) parseFlags(fs *flag.FlagSet, args []string) error {
 	var endpoint, file *string
@@ -79,25 +90,21 @@ func (o otelOptions) openDaemon(opts daemonOptions, stdout *io.Writer, stderr io
 		return nil, err
 	}
 	withOTel := &otelDaemon{daemon: d}
-	var exporter telemetry.Exporter
-	var sink string
-	switch {
-	case o.endpoint != nil:
-		exporter = telemetry.NewOTLPHTTP(o.endpoint.String(), nil)
-		sink = fmt.Sprintf("OTLP/HTTP at %s://%s", o.endpoint.Scheme, o.endpoint.Host)
-	case o.file != "":
-		exporter, err = telemetry.NewFile(o.file)
-		if err != nil {
-			warn("OTel: %s", runLine(err.Error()))
-			return withOTel, nil
-		}
-		sink = fmt.Sprintf("file %q", o.file)
-	case o.stdout:
-		exporter = telemetry.NewStdout(*stdout)
-		*stdout = stderr
-		sink = "stdout"
-	default:
+	if !o.enabled() {
 		return withOTel, nil
+	}
+
+	exporter, sink, err := o.buildExporter(*stdout)
+	if err == nil && exporter == nil {
+		err = errors.New("OTel exporter was not constructed")
+	}
+	if err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), daemonShutdownTimeout)
+		defer cancel()
+		return nil, otelStartupError{err: errors.Join(err, d.Close(ctx))}
+	}
+	if o.stdout && o.newExporter == nil {
+		*stdout = stderr
 	}
 
 	warn("OTel traces: %s", sink)
@@ -119,6 +126,36 @@ func (o otelOptions) openDaemon(opts daemonOptions, stdout *io.Writer, stderr io
 		<-done
 	}
 	return withOTel, nil
+}
+
+func (o otelOptions) enabled() bool {
+	return o.endpoint != nil || o.file != "" || o.stdout || o.newExporter != nil
+}
+
+func (o otelOptions) buildExporter(stdout io.Writer) (telemetry.Exporter, string, error) {
+	if o.newExporter != nil {
+		return o.newExporter(stdout)
+	}
+	switch {
+	case o.endpoint != nil:
+		if _, err := url.JoinPath(o.endpoint.String(), "v1", "traces"); err != nil {
+			return nil, "", fmt.Errorf("build OTLP traces URL: %w", err)
+		}
+		return telemetry.NewOTLPHTTP(o.endpoint.String(), nil), fmt.Sprintf("OTLP/HTTP at %s://%s", o.endpoint.Scheme, o.endpoint.Host), nil
+	case o.file != "":
+		exporter, err := telemetry.NewFile(o.file)
+		if err != nil {
+			return nil, "", err
+		}
+		return exporter, fmt.Sprintf("file %q", o.file), nil
+	case o.stdout:
+		if stdout == nil {
+			return nil, "", errors.New("OTel stdout writer is nil")
+		}
+		return telemetry.NewStdout(stdout), "stdout", nil
+	default:
+		return nil, "", nil
+	}
 }
 
 func (d *otelDaemon) Close(ctx context.Context) error {

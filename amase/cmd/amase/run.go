@@ -166,6 +166,9 @@ func runWithDeps(args []string, stdout, stderr io.Writer, deps runDeps) int {
 	}, &stdout, stderr, warn)
 	if err != nil {
 		warn("amase run: %s", runLine(err.Error()))
+		if errors.Is(err, errOTelStartup) {
+			return exitUsage
+		}
 		return exitCheck
 	}
 	reportRecovery(d.daemon, log, func(f string, args ...any) { warn("amase run: "+f, args...) })
