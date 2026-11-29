@@ -37,6 +37,7 @@ type daemon struct {
 	Layout    paths.Layout
 	Store     *store.Store
 	Workspace *workspace.Manager
+	Git       *gitws.Manager
 	Broker    *broker.Broker
 	Hooks     *hooks.Server
 	HookURL   string
@@ -105,8 +106,9 @@ func newDaemon(opts daemonOptions) (_ *daemon, err error) {
 	if err != nil {
 		return nil, err
 	}
+	d.Git = gitws.NewManager(layout.Worktrees(), layout.NoHooks())
 	d.Workspace, err = workspace.New(workspace.Options{
-		Store: d.Store, Git: gitws.NewManager(layout.Worktrees(), layout.NoHooks()),
+		Store: d.Store, Git: d.Git,
 		Broker: d.Broker, Hooks: d.Hooks, HookPort: listener.Addr().(*net.TCPAddr).Port,
 		Adapters: opts.Adapters, Policy: opts.Policy,
 	})
