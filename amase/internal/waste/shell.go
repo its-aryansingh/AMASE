@@ -5,6 +5,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/its-aryansingh/toolgate/guard"
@@ -66,6 +67,9 @@ func executable(command guard.Command) (string, []string) {
 }
 
 func isTestCommand(name string, args []string) bool {
+	if name == "go" {
+		return isGoTest(args)
+	}
 	for _, arg := range args {
 		switch arg {
 		case "--help", "-h", "--version", "--collect-only", "--collectonly", "--listTests", "--no-run", "--dry-run":
@@ -79,18 +83,6 @@ func isTestCommand(name string, args []string) bool {
 		return len(args) == 0 || args[0] != "list"
 	case "python", "python3", "py":
 		return len(args) >= 2 && args[0] == "-m" && args[1] == "pytest"
-	case "go":
-		if len(args) == 0 || args[0] != "test" {
-			return false
-		}
-		for _, arg := range args[1:] {
-			flag, _, _ := strings.Cut(arg, "=")
-			switch flag {
-			case "-list", "--list", "-test.list", "--test.list":
-				return false
-			}
-		}
-		return true
 	case "npm", "pnpm", "yarn", "cargo", "mvn", "mvnw", "gradle", "gradlew", "make", "dotnet":
 		return len(args) > 0 && (args[0] == "test" ||
 			((name == "npm" || name == "pnpm" || name == "yarn") &&
@@ -98,6 +90,119 @@ func isTestCommand(name string, args []string) bool {
 	default:
 		return false
 	}
+}
+
+var goBuildValueFlags = map[string]bool{
+	"-C": true, "-asmflags": true, "-buildmode": true, "-buildvcs": true, "-compiler": true,
+	"-covermode": true, "-coverpkg": true, "-exec": true, "-gccgoflags": true, "-gcflags": true,
+	"-installsuffix": true, "-ldflags": true, "-mod": true, "-modfile": true, "-o": true,
+	"-overlay": true, "-p": true, "-pgo": true, "-pkgdir": true, "-tags": true, "-toolexec": true,
+}
+
+var goTestBinaryValueFlags = map[string]bool{
+	"bench": true, "benchtime": true, "blockprofile": true, "blockprofilerate": true,
+	"count": true, "coverprofile": true, "cpu": true, "cpuprofile": true, "fuzz": true,
+	"fuzzminimizetime": true, "fuzztime": true, "list": true, "memprofile": true,
+	"memprofilerate": true, "mutexprofile": true, "mutexprofilefraction": true,
+	"outputdir": true, "parallel": true, "run": true, "shuffle": true, "skip": true,
+	"timeout": true, "trace": true, "vet": true,
+}
+
+func isGoTest(args []string) bool {
+	if len(args) == 0 || args[0] != "test" {
+		return false
+	}
+	var compileOnly, dryRun bool
+	var listPattern string
+	inTestBinaryArgs := false
+	for i := 1; i < len(args); i++ {
+		arg := args[i]
+		if !inTestBinaryArgs {
+			if arg == "--" {
+				break
+			}
+			if arg == "-args" {
+				inTestBinaryArgs = true
+				continue
+			}
+		}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			continue
+		}
+		name, val, hasEq := strings.Cut(arg, "=")
+		name = normalizeGoFlag(name)
+		if inTestBinaryArgs {
+			if name == "-test.list" {
+				v, ok := nextGoFlagValue(args, &i, val, hasEq)
+				if !ok {
+					return false
+				}
+				listPattern = v
+			}
+			continue
+		}
+		switch name {
+		case "-h", "-help", "-version":
+			return false
+		case "-c":
+			b, ok := parseGoBoolFlag(val, hasEq)
+			if !ok {
+				return false
+			}
+			compileOnly = b
+		case "-n":
+			b, ok := parseGoBoolFlag(val, hasEq)
+			if !ok {
+				return false
+			}
+			dryRun = b
+		case "-list", "-test.list":
+			v, ok := nextGoFlagValue(args, &i, val, hasEq)
+			if !ok {
+				return false
+			}
+			listPattern = v
+		default:
+			if !hasEq && takesGoValue(name) && i+1 < len(args) {
+				i++
+			}
+		}
+	}
+	return !compileOnly && !dryRun && listPattern == ""
+}
+
+func normalizeGoFlag(flag string) string {
+	if strings.HasPrefix(flag, "--") {
+		return flag[1:]
+	}
+	return flag
+}
+
+func parseGoBoolFlag(val string, hasEq bool) (bool, bool) {
+	if !hasEq {
+		return true, true
+	}
+	b, err := strconv.ParseBool(val)
+	return b, err == nil
+}
+
+func nextGoFlagValue(args []string, i *int, val string, hasEq bool) (string, bool) {
+	if hasEq {
+		return val, true
+	}
+	if *i+1 >= len(args) {
+		return "", false
+	}
+	*i++
+	return args[*i], true
+}
+
+func takesGoValue(name string) bool {
+	if goBuildValueFlags[name] {
+		return true
+	}
+	trimmed := strings.TrimPrefix(strings.TrimPrefix(name, "-test."), "-")
+	return goTestBinaryValueFlags[trimmed]
 }
 
 func shellWrites(name string, args []string, command guard.Command) bool {
