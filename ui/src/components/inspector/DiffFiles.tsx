@@ -1,37 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { cn } from '../../lib/cn.ts'
-import type { DiffFile, DiffLine } from '../../lib/diff.ts'
+import type { DiffFile } from '../../lib/diff.ts'
 import { Button } from '../primitives/Button.tsx'
 import { Chip } from '../primitives/Chip.tsx'
+import { DiffCounts, DiffHunksTable } from '../primitives/DiffPatch.tsx'
 import { Icon } from '../primitives/Icon.tsx'
 
 const lineLimit = 400
-const signs = { add: '+', del: '−', ctx: ' ', meta: '' }
-const lineLabels = { add: 'Added: ', del: 'Removed: ', ctx: '', meta: '' }
-
-function FileCounts({ file }: { file: DiffFile }) {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-2.5 font-mono">
-      <span className={file.additions ? 'text-ok' : 'text-fg-2'} aria-label={file.additions + ' additions'}>+{file.additions}</span>
-      <span className={file.deletions ? 'text-deny' : 'text-fg-2'} aria-label={file.deletions + ' deletions'}>−{file.deletions}</span>
-    </span>
-  )
-}
-
-function DiffRow({ line }: { line: DiffLine }) {
-  return (
-    <tr className={cn(line.kind === 'add' && 'bg-ok-bg', line.kind === 'del' && 'bg-deny-bg')}>
-      <td className="w-0 min-w-9 border-r border-line/70 px-2 text-right text-fg-2 select-none">{line.oldNo}</td>
-      <td className="w-0 min-w-9 border-r border-line/70 px-2 text-right text-fg-2 select-none">{line.newNo}</td>
-      <td className={cn('whitespace-pre pr-3', line.kind === 'meta' && 'text-fg-2')}>
-        <span className="sr-only">{lineLabels[line.kind]}</span>
-        <span aria-hidden="true" className={cn('inline-block w-5 text-center select-none',
-          line.kind === 'add' && 'text-ok', line.kind === 'del' && 'text-deny')}>{signs[line.kind]}</span>
-        {line.text}
-      </td>
-    </tr>
-  )
-}
 
 function FilePatch({ file, path }: { file: DiffFile; path: string }) {
   const [expanded, setExpanded] = useState(false)
@@ -55,22 +29,7 @@ function FilePatch({ file, path }: { file: DiffFile; path: string }) {
           </Button>
         </div>
       )}
-      {(!large || expanded) && (
-        <div tabIndex={0} role="region" aria-label={'Diff for ' + path}
-          className="max-w-full overflow-x-auto rounded-b-md outline-offset-[-2px]">
-          <table className="w-max min-w-full border-collapse text-left font-mono leading-6">
-            <thead className="sr-only"><tr><th>Old line</th><th>New line</th><th>Change</th></tr></thead>
-            {file.hunks.map((hunk, index) => (
-              <tbody key={index}>
-                <tr className="border-y border-line bg-bg-2 text-fg-2 first:border-t-0">
-                  <td colSpan={3} className="px-3 py-0.5 whitespace-pre">{hunk.header}</td>
-                </tr>
-                {hunk.lines.map((line, row) => <DiffRow key={row} line={line} />)}
-              </tbody>
-            ))}
-          </table>
-        </div>
-      )}
+      {(!large || expanded) && <DiffHunksTable label={'Diff for ' + path} hunks={file.hunks} />}
     </>
   )
 }
@@ -100,7 +59,7 @@ export function DiffFiles({ files }: { files: DiffFile[] }) {
                 className="flex w-full items-start gap-2 px-2.5 py-2 text-left outline-offset-[-2px] hover:bg-bg-2">
                 <Icon name="file" className="mt-0.5 text-fg-2" />
                 <span className="min-w-0 flex-1 font-mono wrap-anywhere">{path}</span>
-                <FileCounts file={file} />
+                <DiffCounts additions={file.additions} deletions={file.deletions} />
               </button>
             </li>
           )

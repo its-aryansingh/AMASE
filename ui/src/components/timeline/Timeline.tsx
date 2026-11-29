@@ -69,11 +69,11 @@ function TaskTimeline({ task, api, approvalFocus, newTask, recoveryBanner, compa
             {task.turns.length === 0 && <EmptyState state="no-turns" newTask={newTask} />}
             {task.turns.map((turn) => {
               const key = turnKey(turn.session, turn.n)
-              return <TurnSection api={api} turn={turn} key={key} items={groups.turns.get(key) ?? emptyItems} />
+              return <TurnSection api={api} turn={turn} key={key} items={groups.turns.get(key) ?? emptyItems} worktree={task.worktree} />
             })}
-            <TimelineEntries api={api} items={groups.unscoped} />
+            <TimelineEntries api={api} items={groups.unscoped} worktree={task.worktree} />
             {[...groups.turns].filter(([key]) => !known.has(key)).map(([key, entries]) => (
-              <TimelineEntries key={key} api={api} items={entries} />
+              <TimelineEntries key={key} api={api} items={entries} worktree={task.worktree} />
             ))}
           </div>
         </div>

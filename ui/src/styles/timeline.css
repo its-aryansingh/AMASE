@@ -82,6 +82,38 @@
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }
+  .tool-edit, .tool-file-list {
+    display: grid;
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg-0);
+    overflow: hidden;
+  }
+  .tool-file-list > li + li { border-top: 1px solid var(--line); }
+  .tool-edit-header, .tool-file-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .45rem;
+    min-width: 0;
+    padding: .42rem .55rem;
+  }
+  .tool-edit-header { background: var(--bg-2); }
+  .tool-edit-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    width: 100%;
+    padding: .35rem .55rem;
+    border-top: 1px solid var(--line);
+    color: var(--info);
+    font-size: 12px;
+    text-align: left;
+  }
+  .tool-edit-toggle:hover { background: var(--bg-2); }
+  .tool-edit-toggle:focus-visible { outline-offset: -2px; }
+  .tool-edit-patch { border-top: 1px solid var(--line); }
 
   .approval-card {
     padding: .75rem;
