@@ -20,16 +20,18 @@ const defaultPingInterval = 15 * time.Second
 
 // Options configures the HTTP handler returned by New.
 type Options struct {
-	Store    Source
-	Commands Commands
-	Verify   func(ctx context.Context) (AuditResult, error)
-	Hooks    http.Handler
-	UI       fs.FS
-	Token    string // At least 32 characters from the unpadded base64url alphabet.
-	Addr     string
-	Repos    map[string]string
-	Version  string
-	Ping     time.Duration
+	Store     Source
+	Commands  Commands
+	Verify    func(ctx context.Context) (AuditResult, error)
+	Harnesses func() []Harness
+	Issues    func(ctx context.Context, url string) (Issue, error)
+	Hooks     http.Handler
+	UI        fs.FS
+	Token     string // At least 32 characters from the unpadded base64url alphabet.
+	Addr      string
+	Repos     map[string]string
+	Version   string
+	Ping      time.Duration
 }
 
 // Source is the read side of the event store required by the API.
@@ -42,6 +44,7 @@ type Source interface {
 // Commands is the write/query side implemented by the workspace manager.
 type Commands interface {
 	CreateTask(ctx context.Context, r CreateTask) (taskID string, err error)
+	Compare(ctx context.Context, r CompareTask) (CompareResult, error)
 	SendTurn(ctx context.Context, taskID, prompt string) (turn int, err error)
 	Interrupt(ctx context.Context, taskID string) error
 	Decide(ctx context.Context, approvalID, decision, reason string) error
@@ -90,6 +93,8 @@ type server struct {
 	store     Source
 	commands  Commands
 	verify    func(ctx context.Context) (AuditResult, error)
+	harnesses func() []Harness
+	issues    func(context.Context, string) (Issue, error)
 	hooks     http.Handler
 	ui        fs.FS
 	token     string
@@ -135,6 +140,8 @@ func New(o Options) (http.Handler, error) {
 		store:     o.Store,
 		commands:  o.Commands,
 		verify:    o.Verify,
+		harnesses: o.Harnesses,
+		issues:    o.Issues,
 		hooks:     o.Hooks,
 		ui:        o.UI,
 		token:     o.Token,
@@ -150,6 +157,9 @@ func New(o Options) (http.Handler, error) {
 	apiMux.HandleFunc("/api/state", s.method(http.MethodGet, s.handleState))
 	apiMux.HandleFunc("/api/events", s.method(http.MethodGet, s.handleEvents))
 	apiMux.HandleFunc("/api/tasks", s.method(http.MethodPost, s.handleCreateTask))
+	apiMux.HandleFunc("/api/harnesses", s.method(http.MethodGet, s.handleHarnesses))
+	apiMux.HandleFunc("/api/issues/resolve", s.method(http.MethodPost, s.handleResolveIssue))
+	apiMux.HandleFunc("/api/compare", s.method(http.MethodPost, s.handleCompare))
 	apiMux.HandleFunc("/api/tasks/{id}/turns", s.method(http.MethodPost, s.handleSendTurn))
 	apiMux.HandleFunc("/api/tasks/{id}/interrupt", s.method(http.MethodPost, s.handleInterrupt))
 	apiMux.HandleFunc("/api/approvals/{id}", s.method(http.MethodPost, s.handleDecide))

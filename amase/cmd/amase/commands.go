@@ -23,10 +23,11 @@ type commandJournal interface {
 }
 
 type workspaceCommands struct {
-	manager *workspace.Manager
-	broker  *broker.Broker
-	git     *gitws.Manager
-	journal commandJournal
+	manager   *workspace.Manager
+	broker    *broker.Broker
+	git       *gitws.Manager
+	journal   commandJournal
+	harnesses []api.Harness
 
 	approvalMu        sync.Mutex
 	resolvedApprovals map[string]struct{}
@@ -35,12 +36,20 @@ type workspaceCommands struct {
 var _ api.Commands = (*workspaceCommands)(nil)
 
 func (c *workspaceCommands) CreateTask(ctx context.Context, r api.CreateTask) (string, error) {
+	return c.createTask(ctx, r, "", nil)
+}
+
+func (c *workspaceCommands) createTask(ctx context.Context, r api.CreateTask, group string, issue *event.IssueRef) (string, error) {
 	if strings.HasPrefix(r.BaseRef, "-") {
 		return "", api.Error{Status: http.StatusBadRequest, Code: "invalid_request", Message: "base ref cannot begin with a dash"}
+	}
+	if !c.hasHarness(r.Harness, r.Agent) {
+		return "", api.Error{Status: http.StatusBadRequest, Code: "harness_unavailable", Message: "agent is unavailable"}
 	}
 	info, err := c.manager.CreateTask(ctx, workspace.TaskSpec{
 		Repo: r.RepoPath, Harness: runtime.Harness(r.Harness), Agent: r.Agent,
 		Model: r.Model, Prompt: r.Prompt, BaseRef: r.BaseRef, MaxUSD: r.MaxUSD,
+		Group: group, Issue: issue,
 	})
 	return info.ID, commandError(err)
 }

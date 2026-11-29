@@ -103,11 +103,19 @@ func (f *fakeSource) push(c store.Committed) {
 
 type fakeCommands struct {
 	createFn    func(ctx context.Context, r CreateTask) (string, error)
+	compareFn   func(ctx context.Context, r CompareTask) (CompareResult, error)
 	sendTurnFn  func(ctx context.Context, taskID, prompt string) (int, error)
 	interruptFn func(ctx context.Context, taskID string) error
 	decideFn    func(ctx context.Context, approvalID, decision, reason string) error
 	diffFn      func(ctx context.Context, taskID string, turn int) (string, error)
 	rewindFn    func(ctx context.Context, taskID string, toTurn int) (event.RewindPerformedData, error)
+}
+
+func (f *fakeCommands) Compare(ctx context.Context, r CompareTask) (CompareResult, error) {
+	if f.compareFn == nil {
+		return CompareResult{}, Error{Status: http.StatusServiceUnavailable, Code: "not_ready"}
+	}
+	return f.compareFn(ctx, r)
 }
 
 func (f *fakeCommands) CreateTask(ctx context.Context, r CreateTask) (string, error) {
