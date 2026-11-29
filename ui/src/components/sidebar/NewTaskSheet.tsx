@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { ApiError } from '../../api/client.ts'
 import type { Api } from '../../api/client.ts'
+import { apiErrorToast } from '../../api/errors.ts'
 import type { Harness } from '../../api/types.ts'
 import { useStore } from '../../state/store.ts'
 import { Button } from '../primitives/Button.tsx'
@@ -9,6 +9,8 @@ import { Dialog } from '../primitives/Dialog.tsx'
 import { Field } from '../primitives/Field.tsx'
 import { Kbd } from '../primitives/Kbd.tsx'
 import { Segmented } from '../primitives/Segmented.tsx'
+import { DisabledTooltip } from '../primitives/Tooltip.tsx'
+import { useCommandsDisabledReason } from '../shell/commandState.ts'
 
 const harnesses = [
   { value: 'claude', label: 'Claude' }, { value: 'codex', label: 'Codex' }, { value: 'acp', label: 'ACP' },
@@ -38,9 +40,10 @@ function TaskForm({ api, close, created, sending, setSending }: Omit<SheetProps,
   const currentRepo = repos.has(repo) ? repo : repos.keys().next().value
   const budget = maxUsd === '' ? undefined : Number(maxUsd)
   const ready = Boolean(currentRepo && prompt.trim() && (budget === undefined || (Number.isFinite(budget) && budget >= 0)))
+  const notReadyReason = useCommandsDisabledReason()
 
   async function submit() {
-    if (!currentRepo || !ready || inFlight.current) return
+    if (!currentRepo || !ready || inFlight.current || notReadyReason) return
     inFlight.current = true
     setSending(true)
     setError(undefined)
@@ -50,7 +53,7 @@ function TaskForm({ api, close, created, sending, setSending }: Omit<SheetProps,
       })
       created(response.task_id)
     } catch (error: unknown) {
-      setError(error instanceof ApiError ? error.message : 'Could not create the task. Try again.')
+      setError(apiErrorToast(error, 'createTask', 'Could not create the task. Try again.'))
     } finally {
       inFlight.current = false
       setSending(false)
@@ -90,9 +93,14 @@ function TaskForm({ api, close, created, sending, setSending }: Omit<SheetProps,
       {error !== undefined && <p role="status" className="workspace-error">{error}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
         <Button onClick={close} disabled={sending}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!ready || sending} aria-keyshortcuts="Control+Enter Meta+Enter">
-          {sending ? 'Creating task…' : 'Create task'}<Kbd>Ctrl/⌘ Enter</Kbd>
-        </Button>
+        <DisabledTooltip reason={notReadyReason} align="end">
+          {(describedby) => (
+            <Button type="submit" variant="primary" disabled={!ready || sending || Boolean(notReadyReason)}
+              aria-keyshortcuts="Control+Enter Meta+Enter" aria-describedby={describedby} title={notReadyReason}>
+              {sending ? 'Creating task…' : 'Create task'}<Kbd>Ctrl/⌘ Enter</Kbd>
+            </Button>
+          )}
+        </DisabledTooltip>
       </div>
     </form>
   )

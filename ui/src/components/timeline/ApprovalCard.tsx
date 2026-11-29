@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react'
-import { ApiError } from '../../api/client.ts'
 import type { Api } from '../../api/client.ts'
+import { apiErrorToast } from '../../api/errors.ts'
 import type { ProjectedApproval } from '../../state/model.ts'
 import { useNow } from '../../state/now.tsx'
 import { useStore } from '../../state/store.ts'
 import { Button } from '../primitives/Button.tsx'
 import { Icon } from '../primitives/Icon.tsx'
 import { Kbd } from '../primitives/Kbd.tsx'
+import { DisabledTooltip } from '../primitives/Tooltip.tsx'
+import { useCommandsDisabledReason } from '../shell/commandState.ts'
 import { approvalOutcome } from './approvalStatus.ts'
 import { InterruptButton } from './TurnControls.tsx'
 
@@ -37,9 +39,10 @@ function PendingApproval({ api, approval }: { api: Api; approval: ProjectedAppro
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string>()
   const inFlight = useRef(false)
+  const notReadyReason = useCommandsDisabledReason()
 
   async function decide(decision: 'allow' | 'deny') {
-    if (inFlight.current) return
+    if (inFlight.current || notReadyReason) return
     inFlight.current = true
     setSending(true)
     setError(undefined)
@@ -48,7 +51,7 @@ function PendingApproval({ api, approval }: { api: Api; approval: ProjectedAppro
     } catch (error: unknown) {
       inFlight.current = false
       setSending(false)
-      setError(error instanceof ApiError ? error.message : 'Could not submit the approval decision. Try again.')
+      setError(apiErrorToast(error, 'decide', 'Could not submit the approval decision. Try again.'))
     }
   }
 
@@ -62,7 +65,8 @@ function PendingApproval({ api, approval }: { api: Api; approval: ProjectedAppro
       {approval.rules && approval.rules.length > 0 && <p className="mt-1 font-mono wrap-anywhere text-warn">{approval.rules.join(' · ')}</p>}
       <form className="mt-3 grid gap-2.5" onSubmit={(event) => { event.preventDefault(); void decide('deny') }}>
         <input data-denial-reason aria-label="Reason for denial (optional)" placeholder="Reason for denial (optional)"
-          value={reason} onChange={(event) => setReason(event.target.value)} disabled={sending} className="am-field-control"
+          value={reason} onChange={(event) => setReason(event.target.value)} disabled={sending || Boolean(notReadyReason)}
+          title={notReadyReason} className="am-field-control"
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.repeat) {
               event.preventDefault()
@@ -70,12 +74,22 @@ function PendingApproval({ api, approval }: { api: Api; approval: ProjectedAppro
             }
           }} />
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="primary" data-approve onClick={() => void decide('allow')} disabled={sending} aria-keyshortcuts="a">
-            <Icon name="check" />Approve <Kbd>a</Kbd>
-          </Button>
-          <Button size="sm" variant="danger" type="submit" disabled={sending} aria-keyshortcuts="d">
-            <Icon name="x" />Deny <Kbd>d</Kbd>
-          </Button>
+          <DisabledTooltip reason={notReadyReason} align="start">
+            {(describedby) => (
+              <Button size="sm" variant="primary" data-approve onClick={() => void decide('allow')}
+                disabled={sending || Boolean(notReadyReason)} aria-keyshortcuts="a" aria-describedby={describedby} title={notReadyReason}>
+                <Icon name="check" />Approve <Kbd>a</Kbd>
+              </Button>
+            )}
+          </DisabledTooltip>
+          <DisabledTooltip reason={notReadyReason}>
+            {(describedby) => (
+              <Button size="sm" variant="danger" type="submit" disabled={sending || Boolean(notReadyReason)}
+                aria-keyshortcuts="d" aria-describedby={describedby} title={notReadyReason}>
+                <Icon name="x" />Deny <Kbd>d</Kbd>
+              </Button>
+            )}
+          </DisabledTooltip>
           <InterruptButton size="sm" />
         </div>
         {sending && <p role="status" className="text-fg-2">Waiting for the journal to record the decision…</p>}

@@ -2,11 +2,14 @@ import { Button } from '../primitives/Button.tsx'
 import { Icon } from '../primitives/Icon.tsx'
 import { Kbd } from '../primitives/Kbd.tsx'
 import { Spinner } from '../primitives/Spinner.tsx'
+import { DisabledTooltip } from '../primitives/Tooltip.tsx'
+import { useCommandsDisabledReason } from '../shell/commandState.ts'
 
 export function EmptyState({ state, newTask }: {
   state: 'loading' | 'no-tasks' | 'no-turns' | 'offline' | 'waiting'
   newTask: () => void
 }) {
+  const notReadyReason = useCommandsDisabledReason()
   if (state === 'loading' || state === 'waiting') return <div className="timeline-empty">
     <Spinner label={state === 'loading' ? 'Loading journal…' : 'Waiting for the task to appear in the journal…'} />
   </div>
@@ -22,8 +25,13 @@ export function EmptyState({ state, newTask }: {
     <span className="timeline-empty-icon"><Icon name="workspace" size={20} /></span>
     <h1 className="text-lg font-semibold">No tasks yet</h1>
     <p className="text-fg-2">Run <code>amase demo &lt;dir&gt;</code> to create a demo workspace.</p>
-    <Button className="mt-2" variant="primary" onClick={newTask} aria-keyshortcuts="n">
-      <Icon name="plus" /> New task <Kbd>n</Kbd>
-    </Button>
+    <DisabledTooltip reason={notReadyReason}>
+      {(describedby) => (
+        <Button className="mt-2" variant="primary" onClick={newTask} disabled={Boolean(notReadyReason)}
+          aria-keyshortcuts="n" aria-describedby={describedby} title={notReadyReason}>
+          <Icon name="plus" /> New task <Kbd>n</Kbd>
+        </Button>
+      )}
+    </DisabledTooltip>
   </div>
 }

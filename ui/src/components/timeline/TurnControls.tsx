@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError } from '../../api/client.ts'
 import type { Api } from '../../api/client.ts'
+import { apiErrorToast } from '../../api/errors.ts'
 import { registerKey } from '../../lib/keys.ts'
 import type { ProjectedTask, ProjectedTurn } from '../../state/model.ts'
 import { Button } from '../primitives/Button.tsx'
 import { Icon } from '../primitives/Icon.tsx'
 import { Kbd } from '../primitives/Kbd.tsx'
+import { DisabledTooltip } from '../primitives/Tooltip.tsx'
+import { useCommandsDisabledReason } from '../shell/commandState.ts'
 
 interface TurnControls {
   running?: ProjectedTurn
@@ -24,9 +26,10 @@ export function useTurnControls(api: Api, task: ProjectedTask): TurnControls {
   const [request, setRequest] = useState<{ turn: string; error?: string }>()
   const interrupting = latest !== undefined && request?.turn === latest && request.error === undefined
   const interruptError = request?.turn === latest ? request?.error : undefined
+  const notReadyReason = useCommandsDisabledReason()
 
   const interrupt = useCallback(() => {
-    if (latest === undefined || inFlight.current === latest) return
+    if (latest === undefined || inFlight.current === latest || notReadyReason) return
     inFlight.current = latest
     setRequest({ turn: latest })
     void api.interrupt(task.id).catch((error: unknown) => {
@@ -34,22 +37,28 @@ export function useTurnControls(api: Api, task: ProjectedTask): TurnControls {
       inFlight.current = undefined
       setRequest({
         turn: latest,
-        error: error instanceof ApiError ? error.message : 'Could not interrupt the turn. Try again.',
+        error: apiErrorToast(error, 'interrupt', 'Could not interrupt the turn. Try again.'),
       })
     })
-  }, [api, latest, task.id])
+  }, [api, latest, notReadyReason, task.id])
 
-  useEffect(() => registerKey('i', interrupt, { when: () => !!running && !interrupting }), [interrupt, running, interrupting])
+  useEffect(() => registerKey('i', interrupt, { when: () => !!running && !interrupting && !notReadyReason }), [interrupt, running, interrupting, notReadyReason])
 
   return useMemo(() => ({ running, interrupt, interrupting, interruptError }), [running, interrupt, interrupting, interruptError])
 }
 
 export function InterruptButton({ size = 'md' }: { size?: 'sm' | 'md' }) {
   const controls = useContext(TurnControlsContext)
+  const notReadyReason = useCommandsDisabledReason()
   if (!controls?.running) return null
   return (
-    <Button onClick={controls.interrupt} size={size} disabled={controls.interrupting} aria-keyshortcuts="i">
-      <Icon name="stop" />{controls.interrupting ? 'Interrupting…' : 'Interrupt'}<Kbd>i</Kbd>
-    </Button>
+    <DisabledTooltip reason={notReadyReason} align="end">
+      {(describedby) => (
+        <Button onClick={controls.interrupt} size={size} disabled={controls.interrupting || Boolean(notReadyReason)}
+          aria-keyshortcuts="i" aria-describedby={describedby} title={notReadyReason}>
+          <Icon name="stop" />{controls.interrupting ? 'Interrupting…' : 'Interrupt'}<Kbd>i</Kbd>
+        </Button>
+      )}
+    </DisabledTooltip>
   )
 }

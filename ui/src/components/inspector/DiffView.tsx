@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Api } from '../../api/client.ts'
-import { ApiError } from '../../api/client.ts'
+import { apiErrorToast } from '../../api/errors.ts'
 import { parseDiff } from '../../lib/diff.ts'
 import type { DiffFile } from '../../lib/diff.ts'
 import type { ProjectedTurn } from '../../state/model.ts'
@@ -24,7 +24,7 @@ function TurnDiff({ api, taskId, turn }: { api: Api; taskId: string; turn: numbe
         if (!controller.signal.aborted) setResponse({ api, result: { files: parseDiff(text) } })
       } catch (error) {
         if (!controller.signal.aborted) setResponse({
-          api, result: { error: error instanceof ApiError ? error.message : 'The diff could not be loaded.' },
+          api, result: { error: apiErrorToast(error, 'diff', 'The diff could not be loaded.') },
         })
       }
     }

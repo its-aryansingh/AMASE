@@ -7,6 +7,8 @@ import { useStore } from '../../state/store.ts'
 import { Button } from '../primitives/Button.tsx'
 import { Icon } from '../primitives/Icon.tsx'
 import { Kbd } from '../primitives/Kbd.tsx'
+import { DisabledTooltip } from '../primitives/Tooltip.tsx'
+import { useCommandsDisabledReason } from '../shell/commandState.ts'
 import { repoName } from '../shell/format.ts'
 import { TaskRow } from './TaskRow.tsx'
 
@@ -45,14 +47,20 @@ export function Sidebar({ wide, selected, select, newTask }: {
   }, [ordered, select, selected])
 
   const showGroups = wide && (repos.size > 1 || groups.size > 1)
+  const notReadyReason = useCommandsDisabledReason()
   return (
     <aside className="workspace-sidebar" aria-label="Tasks" id="workspace-sidebar" tabIndex={-1} aria-busy={loading && tasks.size === 0}>
       <div className={cn('pane-heading sidebar-heading', !wide && 'justify-center px-0')}>
         <h2 className={cn('font-semibold', !wide && 'sr-only')}>Tasks</h2>
-        <Button size="sm" variant="ghost" onClick={newTask} className={cn('new-task-button', !wide && 'pane-toggle')}
-          aria-label="New task" aria-keyshortcuts="n" title="New task (n)">
-          <Icon name="plus" />{wide && <><span>New task</span><Kbd>n</Kbd></>}
-        </Button>
+        <DisabledTooltip reason={wide ? notReadyReason : undefined} side="bottom" align="start">
+          {(describedby) => (
+            <Button size="sm" variant="ghost" onClick={newTask} disabled={Boolean(notReadyReason)}
+              className={cn('new-task-button', !wide && 'pane-toggle')} aria-label="New task" aria-keyshortcuts="n"
+              aria-describedby={describedby} title={notReadyReason ?? 'New task (n)'}>
+              <Icon name="plus" />{wide && <><span>New task</span><Kbd>n</Kbd></>}
+            </Button>
+          )}
+        </DisabledTooltip>
       </div>
       {wide && repos.size === 1 && <div className="sidebar-repo" title={[...repos.values()][0]}>
         <Icon name="folder" /><span className="truncate">{repoName([...repos.values()][0] ?? '')}</span>

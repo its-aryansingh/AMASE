@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Api } from '../../api/client.ts'
-import { ApiError } from '../../api/client.ts'
+import { apiErrorToast } from '../../api/errors.ts'
 import type { RewindPerformedData } from '../../api/types.ts'
 import { Button } from '../primitives/Button.tsx'
 import { Dialog } from '../primitives/Dialog.tsx'
@@ -78,7 +78,7 @@ export function RewindDialog({ api, target, onClose }: RewindDialogProps) {
       const result = await api.rewind(target.taskId, { to_turn: target.turn, phase: 'pre' })
       finish(target, { kind: 'success', result })
     } catch (error) {
-      finish(target, { kind: 'error', message: error instanceof ApiError ? error.message : 'The rewind could not be completed.' })
+      finish(target, { kind: 'error', message: apiErrorToast(error, 'rewind', 'The rewind could not be completed.') })
     }
   }
 

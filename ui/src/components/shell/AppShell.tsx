@@ -10,16 +10,18 @@ import { ConnectionBanner } from './ConnectionBanner.tsx'
 import { Timeline } from '../timeline/Timeline.tsx'
 import { ApprovalAnnouncements } from '../timeline/ApprovalAnnouncements.tsx'
 import { TopStrip } from './TopStrip.tsx'
+import { useCommandsDisabledReason } from './commandState.ts'
 import { usePanes } from './usePanes.ts'
 
 interface AppShellProps {
   demo: boolean
   api: Api
   retryVersion: number
+  helloVersion: number
   retry: () => void
 }
 
-export function AppShell({ demo, api, retryVersion, retry }: AppShellProps) {
+export function AppShell({ demo, api, retryVersion, helloVersion, retry }: AppShellProps) {
   const panes = usePanes()
   const { narrow, showSidebar, closeSidebar, closeInspector, inspectorDrawer } = panes
   const sidebarDrawer = narrow && showSidebar
@@ -27,9 +29,10 @@ export function AppShell({ demo, api, retryVersion, retry }: AppShellProps) {
   const [newTaskOpen, setNewTaskOpen] = useState(false)
   const [approvalFocus, setApprovalFocus] = useState<{ id: string }>()
   const task = useStore((state) => selected === undefined ? state.tasks.values().next().value : state.tasks.get(selected))
+  const commandsDisabledReason = useCommandsDisabledReason()
 
   const newTask = useCallback(() => setNewTaskOpen(true), [])
-  useEffect(() => registerKey('n', newTask), [newTask])
+  useEffect(() => registerKey('n', newTask, { when: () => !commandsDisabledReason }), [newTask, commandsDisabledReason])
 
   const drawer = sidebarDrawer ? 'sidebar' : inspectorDrawer ? 'inspector' : undefined
   useLayoutEffect(() => {
@@ -63,7 +66,7 @@ export function AppShell({ demo, api, retryVersion, retry }: AppShellProps) {
       <a href="#workspace-main" className="sr-only z-10 focus:not-sr-only focus:absolute focus:top-1 focus:left-1 focus:rounded-md focus:bg-bg-1 focus:px-3 focus:py-1">
         Skip to timeline
       </a>
-      <TopStrip api={api} demo={demo} retryVersion={retryVersion} sidebar={showSidebar} inspector={panes.showInspector}
+      <TopStrip api={api} demo={demo} retryVersion={retryVersion} helloVersion={helloVersion} sidebar={showSidebar} inspector={panes.showInspector}
         toggleSidebar={panes.toggleSidebar} toggleInspector={panes.toggleInspector} focusApproval={focusApproval} />
       <ConnectionBanner retry={retry} />
       <Sidebar wide={showSidebar} selected={task?.id} select={selectTask} newTask={newTask} />

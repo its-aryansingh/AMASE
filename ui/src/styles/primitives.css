@@ -127,19 +127,31 @@
     inset-inline-start: 50%;
     translate: -50%;
     width: max-content;
-    max-width: 14rem;
+    max-width: 16rem;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    padding: .25rem .5rem;
+    padding: .3rem .55rem;
     background: var(--bg-2);
     color: var(--fg-1);
     font-size: 12px;
+    font-weight: 400;
+    line-height: 1.4;
+    text-align: left;
+    white-space: normal;
     box-shadow: var(--panel-shadow);
+    pointer-events: none;
     opacity: 0;
     visibility: hidden;
     transition: opacity 140ms ease-out, visibility 140ms;
   }
+  .am-tooltip[data-side="bottom"] {
+    inset-block-start: calc(100% + 8px);
+    inset-block-end: auto;
+  }
+  .am-tooltip[data-align="start"] { inset-inline-start: 0; translate: none; }
+  .am-tooltip[data-align="end"] { inset-inline-start: auto; inset-inline-end: 0; translate: none; }
   .am-tooltip::after { position: absolute; inset: 100% 0 auto; height: 8px; content: ""; }
+  .am-tooltip[data-side="bottom"]::after { inset: auto 0 100%; }
   .am-tooltip-anchor:is(:hover, :focus-within) .am-tooltip { opacity: 1; visibility: visible; }
 
   .am-spinner {

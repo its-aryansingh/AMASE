@@ -20,7 +20,9 @@ export function TurnHeader({ turn, id }: { turn: ProjectedTurn; id: string }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h2 id={id} className="font-semibold">Turn {turn.n}</h2>
         <Chip tone={status?.tone}>{status?.label ?? turn.status}</Chip>
-        {turn.duration_ms !== undefined && <span className="font-mono text-fg-2">{duration(turn.duration_ms)}</span>}
+        {turn.status !== 'running' && turn.duration_ms !== undefined && Number.isFinite(turn.duration_ms) && turn.duration_ms > 0 && (
+          <span className="font-mono text-fg-2">{duration(turn.duration_ms)}</span>
+        )}
         {turn.cost_usd !== undefined && <span className="flex gap-1.5 text-xs text-fg-2">
           <span>Shadow price</span><code className="text-fg-1">{usd(turn.cost_usd)}</code>
         </span>}

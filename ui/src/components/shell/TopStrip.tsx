@@ -6,6 +6,7 @@ import { useStore } from '../../state/store.ts'
 import { Button } from '../primitives/Button.tsx'
 import { Chip } from '../primitives/Chip.tsx'
 import { Icon } from '../primitives/Icon.tsx'
+import { Tooltip } from '../primitives/Tooltip.tsx'
 import { count, decimal, usd } from './format.ts'
 import { ShortcutHelp } from './ShortcutHelp.tsx'
 import { ThemeButton } from './ThemeButton.tsx'
@@ -15,6 +16,7 @@ interface TopStripProps {
   api: Api
   demo: boolean
   retryVersion: number
+  helloVersion: number
   sidebar: boolean
   inspector: boolean
   toggleSidebar: () => void
@@ -22,26 +24,66 @@ interface TopStripProps {
   focusApproval: (approval: ProjectedApproval) => void
 }
 
-function Ledger({ api, retryVersion }: Pick<TopStripProps, 'api' | 'retryVersion'>) {
-  const audit = useAudit(api, retryVersion)
-  const result = audit && 'result' in audit ? audit.result : undefined
-  if (!audit) return <span role="status" className="text-fg-2">Verifying ledger…</span>
-  if (result?.ok) return (
+function Ledger({ api, retryVersion, helloVersion }: Pick<TopStripProps, 'api' | 'retryVersion' | 'helloVersion'>) {
+  const receiptGap = useStore((state) => state.receiptGap)
+  const audit = useAudit(api, retryVersion, helloVersion)
+
+  if (audit.status === 'loading') return <span role="status" className="text-fg-2">Verifying ledger…</span>
+  if (audit.status === 'unavailable') {
+    return (
+      <span className="inline-flex items-center gap-1">
+        <Chip tone="neutral" title={audit.error}>
+          <Icon name="alert" /> Ledger unavailable
+        </Chip>
+        {audit.retryable && (
+          <Button size="sm" variant="ghost" onClick={audit.retry} aria-label="Retry ledger verification">
+            Retry
+          </Button>
+        )}
+      </span>
+    )
+  }
+
+  const { result } = audit
+  if (!result.ok) {
+    return (
+      <details className="ledger-error" open>
+        <summary className="list-none"><Chip tone="deny"><Icon name="alert" />Chain broken</Chip></summary>
+        {result.error && <p className="ledger-error-message">{result.error}</p>}
+      </details>
+    )
+  }
+
+  if (receiptGap) {
+    return (
+      <Tooltip label="An unclean shutdown may have lost receipts." side="bottom" align="end">
+        {(id) => (
+          <Chip tone="warn" aria-describedby={id}>
+            <Icon name="alert" /> Ledger OK · gap possible {result.tip && <code>{result.tip.slice(0, 8)}</code>}
+          </Chip>
+        )}
+      </Tooltip>
+    )
+  }
+
+  if (result.records === 0) {
+    return (
+      <Chip tone="neutral" title="No receipts recorded yet">
+        <Icon name="shield" /> Ledger empty
+      </Chip>
+    )
+  }
+
+  return (
     <Chip tone="ok" title={count(result.records) + ' verified records'}>
       <Icon name="shield" /> Ledger OK {result.tip && <code>{result.tip.slice(0, 8)}</code>}
     </Chip>
   )
-
-  const error = 'error' in audit ? audit.error : result?.error
-  return (
-    <details className="ledger-error" open>
-      <summary className="list-none"><Chip tone="deny"><Icon name="alert" />{result ? 'Chain broken' : 'Ledger unavailable'}</Chip></summary>
-      {error && <p className="ledger-error-message">{error}</p>}
-    </details>
-  )
 }
 
-export function TopStrip({ api, demo, retryVersion, sidebar, inspector, toggleSidebar, toggleInspector, focusApproval }: TopStripProps) {
+export function TopStrip({
+  api, demo, retryVersion, helloVersion, sidebar, inspector, toggleSidebar, toggleInspector, focusApproval,
+}: TopStripProps) {
   const connection = useStore((state) => state.connection.status)
   const usage = useStore((state) => state.usage)
   const approvals = useStore((state) => state.approvals)
@@ -73,7 +115,7 @@ export function TopStrip({ api, demo, retryVersion, sidebar, inspector, toggleSi
         <div className="shell-metric text-signal"><dt className="sr-only">Signals</dt><dd className="flex items-center gap-1.5"><Icon name="signal" />{count(signals)} {signals === 1 ? 'signal' : 'signals'}</dd></div>
       </dl>
       <div className="flex shrink-0 items-center gap-1.5">
-        <div className="shell-ledger mr-1" aria-live="polite"><Ledger api={api} retryVersion={retryVersion} /></div>
+        <div className="shell-ledger mr-1" aria-live="polite"><Ledger api={api} retryVersion={retryVersion} helloVersion={helloVersion} /></div>
         <Button size="sm" className={cn('approval-counter', Boolean(first) && 'text-warn')} disabled={!first}
           aria-label={count(pending.length) + ' pending ' + approvalLabel} title={first ? 'Focus earliest pending approval' : 'No pending approvals'}
           onClick={() => { if (first) focusApproval(first) }}>

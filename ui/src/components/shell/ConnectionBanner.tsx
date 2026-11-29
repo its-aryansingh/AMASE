@@ -42,7 +42,9 @@ export function ConnectionBanner({ retry }: { retry: () => void }) {
         <Icon name="alert" />
         <span role="status">{connection.message}</span>
         <LastEventAge />
-        <Button onClick={retry} size="sm">Retry</Button>
+        {connection.reload
+          ? <Button onClick={() => location.reload()} size="sm">Reload</Button>
+          : <Button onClick={retry} size="sm">Retry</Button>}
       </div>
     )
   }
