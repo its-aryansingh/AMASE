@@ -7,7 +7,8 @@ import { NewTaskSheet } from '../sidebar/NewTaskSheet.tsx'
 import { Sidebar } from '../sidebar/Sidebar.tsx'
 import { ConnectionBanner } from './ConnectionBanner.tsx'
 import { InspectorPane } from './InspectorPane.tsx'
-import { TimelinePane } from './Panes.tsx'
+import { Timeline } from '../timeline/Timeline.tsx'
+import { ApprovalAnnouncements } from '../timeline/ApprovalAnnouncements.tsx'
 import { TopStrip } from './TopStrip.tsx'
 import { usePanes } from './usePanes.ts'
 
@@ -20,24 +21,29 @@ interface AppShellProps {
 
 export function AppShell({ demo, api, retryVersion, retry }: AppShellProps) {
   const panes = usePanes()
-  const { narrow, showSidebar, closeSidebar } = panes
+  const { narrow, showSidebar, closeSidebar, closeInspector, inspectorDrawer } = panes
+  const sidebarDrawer = narrow && showSidebar
   const [selected, select] = useState<string>()
   const [newTaskOpen, setNewTaskOpen] = useState(false)
+  const [approvalFocus, setApprovalFocus] = useState<{ id: string }>()
   const task = useStore((state) => selected === undefined ? state.tasks.values().next().value : state.tasks.get(selected))
 
   const newTask = useCallback(() => setNewTaskOpen(true), [])
   useEffect(() => registerKey('n', newTask), [newTask])
 
-  const selectTask = useCallback((id: string) => {
+  const selectTask = useCallback((id: string, focusTimeline = true) => {
     select(id)
-    if (narrow && showSidebar) {
+    setApprovalFocus(undefined)
+    if (sidebarDrawer) {
       closeSidebar()
-      document.getElementById('workspace-main')?.focus({ preventScroll: true })
+      if (focusTimeline) requestAnimationFrame(() => document.getElementById('workspace-main')?.focus({ preventScroll: true }))
     }
-  }, [closeSidebar, narrow, showSidebar])
+  }, [closeSidebar, sidebarDrawer])
 
   function focusApproval(approval: ProjectedApproval) {
-    selectTask(approval.task)
+    selectTask(approval.task, false)
+    if (inspectorDrawer) closeInspector()
+    setApprovalFocus({ id: approval.id })
   }
 
   return (
@@ -50,7 +56,11 @@ export function AppShell({ demo, api, retryVersion, retry }: AppShellProps) {
         toggleSidebar={panes.toggleSidebar} toggleInspector={panes.toggleInspector} focusApproval={focusApproval} />
       <ConnectionBanner retry={retry} />
       <Sidebar wide={showSidebar} selected={task?.id} select={selectTask} newTask={newTask} />
-      <TimelinePane task={task} />
+      {(inspectorDrawer || sidebarDrawer) && <button type="button" className="workspace-scrim" tabIndex={-1}
+        onClick={sidebarDrawer ? closeSidebar : closeInspector} aria-label={sidebarDrawer ? 'Close task drawer' : 'Close inspector drawer'} />}
+      <Timeline task={task} api={api} newTask={newTask} approvalFocus={approvalFocus} inert={inspectorDrawer || sidebarDrawer}
+        waitingForTask={selected !== undefined && task === undefined} />
+      <ApprovalAnnouncements />
       <InspectorPane open={panes.showInspector} task={task} />
       <NewTaskSheet open={newTaskOpen} api={api} close={() => setNewTaskOpen(false)} created={(id) => {
         selectTask(id)

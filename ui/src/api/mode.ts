@@ -21,7 +21,7 @@ async function demo(name: ScenarioName): Promise<Runtime> {
 
 export async function resolveRuntime(query: URLSearchParams, development: boolean, signal: AbortSignal): Promise<Runtime> {
   const name = query.get('demo')
-  if (name === 'two-agents' || name === 'recovery') {
+  if (name === 'two-agents' || name === 'recovery' || name === 'empty') {
     signal.throwIfAborted()
     return demo(name)
   }

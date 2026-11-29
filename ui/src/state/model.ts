@@ -14,6 +14,7 @@ export interface ProjectedTask extends Omit<Task, 'turns'> {
 }
 
 export interface ProjectedApproval extends Approval {
+  requestedAt?: string
   resolutionReason?: string
 }
 

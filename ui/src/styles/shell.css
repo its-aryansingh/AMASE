@@ -48,6 +48,14 @@
     background: var(--bg-1);
   }
   .workspace-inspector[hidden] { display: none; }
+  .workspace-scrim {
+    position: absolute;
+    grid-area: main;
+    inset: 0;
+    z-index: 1;
+    background: var(--scrim);
+    cursor: default;
+  }
   .pane-heading {
     display: flex;
     min-height: 42px;
@@ -71,6 +79,7 @@
     max-height: 50vh;
     overflow: auto;
     overflow-wrap: anywhere;
+    white-space: pre-wrap;
     padding: .75rem;
     border: 1px solid var(--deny-line);
     border-radius: var(--radius-md);

@@ -143,7 +143,8 @@ export function project(previous: AppState, event: AmaseEvent): AppState {
       const next = joinToolCall({
         ...state,
         approvals: put(state.approvals, id, {
-          ...data, id, task: event.task ?? '', session: event.session ?? '', turn: event.turn ?? 0, state: 'pending',
+          ...data, id, task: event.task ?? '', session: event.session ?? '', turn: event.turn ?? 0,
+          state: 'pending', requestedAt: event.ts,
         }),
       }, event)
       return withTimeline(next, event)

@@ -2,6 +2,7 @@
 @import "./tokens.css";
 @import "./primitives.css";
 @import "./shell.css";
+@import "./timeline.css";
 
 @font-face {
   font-family: "Inter";

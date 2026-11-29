@@ -2,14 +2,15 @@ import { ApiError } from '../client.ts'
 import type { Api } from '../client.ts'
 import type { Feed } from '../feed.ts'
 import type { AmaseEvent, State, Task } from '../types.ts'
+import { seedEmpty } from './empty.ts'
 import { seedRecovery } from './recovery.ts'
 import { ScenarioApprovals } from './tools.ts'
 import { seedTwoAgents } from './two-agents.ts'
 import { ScenarioWorkspace } from './workspace.ts'
 import type { TurnScope } from './workspace.ts'
 
-export type ScenarioName = 'two-agents' | 'recovery'
-const seeds = { 'two-agents': seedTwoAgents, recovery: seedRecovery }
+export type ScenarioName = 'two-agents' | 'recovery' | 'empty'
+const seeds = { 'two-agents': seedTwoAgents, recovery: seedRecovery, empty: seedEmpty }
 
 export function createScenarioEngine(name: ScenarioName) {
   const workspace = new ScenarioWorkspace()
@@ -40,7 +41,7 @@ export function createScenarioEngine(name: ScenarioName) {
     for (const [id, { turns, sessionEnded: _sessionEnded, createdAt: _createdAt, ...task }] of state.tasks) {
       tasks.set(id, { ...task, turns: turns.map(({ signal: _signal, duration_ms: _duration, hookStatus: _hook, completionSeq: _completion, ...turn }) => turn) })
     }
-    const approvals = [...state.approvals].map(([id, { resolutionReason: _resolutionReason, ...approval }]) => [id, approval] as const)
+    const approvals = [...state.approvals].map(([id, { resolutionReason: _resolutionReason, requestedAt: _requestedAt, ...approval }]) => [id, approval] as const)
     return {
       last_seq: state.lastSeq, daemon: state.daemon,
       repos: Object.fromEntries(state.repos), tasks: Object.fromEntries(tasks),

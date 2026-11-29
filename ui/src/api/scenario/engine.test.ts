@@ -129,3 +129,12 @@ test('feed resumes at the requested sequence and unsubscribes cleanly', async ()
   await engine.api.createTask({ repo, harness: 'codex', prompt: 'Follow up' })
   assert.equal(received.length, 2)
 })
+
+test('the empty scenario registers a repository and starts without tasks', async () => {
+  const engine = createScenarioEngine('empty')
+  assert.deepEqual((await engine.getEvents()).map(({ type }) => type), ['DaemonStarted', 'RepoRegistered'])
+  const state = await engine.api.getState()
+  assert.equal(Object.keys(state.repos).length, 1)
+  assert.deepEqual(state.tasks, {})
+  assert.deepEqual(state.approvals, {})
+})
