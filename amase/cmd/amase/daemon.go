@@ -161,10 +161,14 @@ func (d *daemon) Close(ctx context.Context) error {
 			result = errors.Join(result, fmt.Errorf("serve hooks: %w", d.httpErr))
 		}
 	}
+	var storeErr error
 	if d.Store != nil {
-		result = errors.Join(result, d.Store.Close(ctx))
+		storeErr = d.Store.Close(ctx)
+		result = errors.Join(result, storeErr)
 	}
-	if d.lock != nil && (d.Store == nil || !d.Store.State().Daemon.Running) {
+	// Release only once the journals are closed; after a timeout the lock
+	// stays held so a retry, or process exit, releases it.
+	if d.lock != nil && storeErr == nil {
 		result = errors.Join(result, d.lock.Close())
 		d.lock = nil
 	}

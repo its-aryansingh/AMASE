@@ -18,8 +18,10 @@ import (
 	"time"
 
 	"github.com/its-aryansingh/amase/internal/event"
+	"github.com/its-aryansingh/amase/internal/paths"
 	"github.com/its-aryansingh/amase/internal/runtime"
 	"github.com/its-aryansingh/amase/internal/store"
+	"github.com/its-aryansingh/toolgate/ledger"
 )
 
 func TestParseServe(t *testing.T) {
@@ -89,8 +91,12 @@ func TestServeEndToEnd(t *testing.T) {
 			return
 		default:
 		}
-		signals <- os.Interrupt
-		signals <- os.Interrupt
+		for range 2 {
+			select {
+			case signals <- os.Interrupt:
+			default:
+			}
+		}
 		select {
 		case <-finished:
 		case <-time.After(30 * time.Second):
@@ -188,9 +194,19 @@ func TestServeEndToEnd(t *testing.T) {
 		OK      bool `json:"ok"`
 		Records int  `json:"records"`
 	}
-	status, body = serveCall(t, base, token, http.MethodGet, "/api/audit/verify", nil)
-	if status != 200 || json.Unmarshal([]byte(body), &audit) != nil || !audit.OK || audit.Records < 1 {
-		t.Fatalf("verify %d %s", status, body)
+	// Receipts use their own queue, so the approval's receipt can land after
+	// TurnCompleted; poll until it is durable.
+	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		status, body = serveCall(t, base, token, http.MethodGet, "/api/audit/verify", nil)
+		if status != 200 || json.Unmarshal([]byte(body), &audit) != nil || !audit.OK {
+			t.Fatalf("verify %d %s", status, body)
+		}
+		if audit.Records >= 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no durable receipt: %s", body)
+		}
 	}
 
 	signals <- os.Interrupt
@@ -344,5 +360,64 @@ func TestDaemonStateLock(t *testing.T) {
 	}
 	if err := third.Close(ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFinalAudit(t *testing.T) {
+	writeChain := func(t *testing.T, layout paths.Layout, n int) {
+		t.Helper()
+		j, err := ledger.Open(layout.Receipts(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range n {
+			if _, err := j.Append("receipt", "s", "amase", map[string]int{"i": i}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := j.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		name    string
+		records int
+		boot    int64
+		tamper  func(t *testing.T, path string)
+		want    string
+		code    int
+	}{
+		{"no ledger, no receipts", 0, 0, nil, "Ledger OK: no receipts", exitOK},
+		{"no ledger, receipts committed", 0, 1, nil, "Ledger BROKEN", exitCheck},
+		{"intact", 3, 2, nil, "Ledger OK: receipts=3", exitOK},
+		{"shorter than this boot", 2, 3, nil, "2 records on disk, 3 committed", exitCheck},
+		{"torn tail", 2, 2, func(t *testing.T, path string) {
+			f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			if _, err := f.WriteString(`{"seq":3`); err != nil {
+				t.Fatal(err)
+			}
+		}, "last record is incomplete", exitCheck},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			layout := paths.Layout{Root: t.TempDir()}
+			if err := layout.Ensure(); err != nil {
+				t.Fatal(err)
+			}
+			if tt.records > 0 {
+				writeChain(t, layout, tt.records)
+			}
+			if tt.tamper != nil {
+				tt.tamper(t, layout.Receipts())
+			}
+			var out strings.Builder
+			code := finalAudit(layout, tt.boot, func(f string, a ...any) { fmt.Fprintf(&out, f+"\n", a...) }, exitOK)
+			if code != tt.code || !strings.Contains(out.String(), tt.want) {
+				t.Fatalf("code %d out %q, want %d %q", code, out.String(), tt.code, tt.want)
+			}
+		})
 	}
 }

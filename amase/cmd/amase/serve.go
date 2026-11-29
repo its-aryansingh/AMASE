@@ -230,27 +230,41 @@ func serveWithDeps(args []string, stdout, stderr io.Writer, deps serveDeps) int 
 	<-forced
 	if err := closeDaemon(); err != nil {
 		warn("%s", runLine(err.Error()))
-		code = exitCheck
-	}
-
-	if d.Store.State().Daemon.Running {
 		log("Ledger UNVERIFIED (journal did not finish closing)")
 		return exitCheck
 	}
-	stats := d.Store.Stats()
-	verified, err := verifyLedger(d.Layout)
+	return finalAudit(d.Layout, d.Store.Stats().Receipts, log, code)
+}
+
+// finalAudit is the strict post-close check: unlike the live auditLedger it
+// treats a torn tail as damage, and a chain shorter than this boot's
+// committed receipts as truncation.
+func finalAudit(layout paths.Layout, bootReceipts int64, log func(string, ...any), code int) int {
+	data, err := os.ReadFile(layout.Receipts())
 	switch {
-	case errors.Is(err, fs.ErrNotExist) && stats.Receipts == 0:
+	case errors.Is(err, fs.ErrNotExist) && bootReceipts == 0:
 		log("Ledger OK: no receipts")
 		return code
+	case err != nil:
+		log("Ledger BROKEN: %s", runLine(err.Error()))
+		return exitCheck
+	case len(data) > 0 && data[len(data)-1] != '\n':
+		log("Ledger BROKEN: the last record is incomplete")
+		return exitCheck
+	}
+	verified, err := ledger.Verify(bytes.NewReader(data))
+	switch {
 	case err != nil:
 		log("Ledger BROKEN: %s", runLine(err.Error()))
 		return exitCheck
 	case !verified.OK:
 		log("Ledger BROKEN at record %d: %s", verified.BreakAt, runLine(verified.BreakWhy))
 		return exitCheck
+	case int64(verified.Records) < bootReceipts:
+		log("Ledger BROKEN: %d records on disk, %d committed this boot", verified.Records, bootReceipts)
+		return exitCheck
 	default:
-		log("Ledger OK: receipts=%d (this boot=%d), chain tip %s", verified.Records, stats.Receipts, verified.Tip)
+		log("Ledger OK: receipts=%d (this boot=%d), chain tip %s", verified.Records, bootReceipts, verified.Tip)
 		return code
 	}
 }
@@ -295,6 +309,9 @@ func registerServeRepos(d *daemon, dirs []string, signals <-chan os.Signal) (_ m
 	}
 	// RepoRegistered is journaled asynchronously; announcing the sign-in URL
 	// before it commits would let the UI's first /api/state show no repos.
+	// A failed append wakes no subscriber, so the tick re-checks write errors.
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
 	for {
 		state := d.Store.State()
 		missing := false
@@ -315,6 +332,7 @@ func registerServeRepos(d *daemon, dirs []string, signals <-chan os.Signal) (_ m
 			if !ok {
 				return nil, false, errors.New("event journal closed while registering repositories")
 			}
+		case <-tick.C:
 		case <-ctx.Done():
 			return nil, false, fmt.Errorf("register repositories: %w", ctx.Err())
 		}
