@@ -8,18 +8,12 @@ import { Icon } from '../primitives/Icon.tsx'
 import { useCommandsDisabledReason } from '../shell/commandState.ts'
 import { count, decimal, duration, harnessIcon, usd } from '../shell/format.ts'
 import { useTurnControls } from '../timeline/TurnControls.tsx'
+import { agentLabel } from './agentLabel.ts'
 import { useCompareDiffs } from './useCompareDiffs.ts'
 
 const tones: Record<CompareMetrics['status'], ChipTone> = {
   'Needs approval': 'warn', Working: 'info', Done: 'ok', Error: 'deny',
   Interrupted: 'neutral', Signal: 'signal', Idle: 'neutral',
-}
-
-export function agentLabel(harness: string, agent?: string) {
-  if (harness === 'claude') return 'Claude Code'
-  if (harness === 'codex') return 'Codex'
-  if (harness === 'acp' && agent === 'gemini') return 'Gemini (ACP)'
-  return agent ?? harness
 }
 
 export function CompareColumn({ task, metrics, markers, api, openTask, reviewApproval }: {

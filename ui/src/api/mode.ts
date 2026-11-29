@@ -10,6 +10,7 @@ export type WorkspaceRuntime = {
   api: Api
   feed: Feed
   demo: boolean
+  scenario?: ScenarioName
   snapshot?: State
   now: () => number
 }
@@ -19,7 +20,7 @@ export type Runtime = { auth: 'unauthorized' } | WorkspaceRuntime
 async function demo(name: ScenarioName): Promise<WorkspaceRuntime> {
   const { createScenarioEngine } = await import('./scenario/engine.ts')
   const { api, feed, virtualTime } = createScenarioEngine(name)
-  return { auth: 'authorized', api, feed, demo: true, now: virtualTime }
+  return { auth: 'authorized', api, feed, demo: true, scenario: name, now: virtualTime }
 }
 
 export async function resolveRuntime(
@@ -29,7 +30,7 @@ export async function resolveRuntime(
   deps: { api?: Api; feed?: Feed } = {},
 ): Promise<Runtime> {
   const name = query.get('demo')
-  if (name === 'two-agents' || name === 'recovery' || name === 'empty' || name === 'stress') {
+  if (name === 'two-agents' || name === 'recovery' || name === 'empty' || name === 'stress' || name === 'compare') {
     signal.throwIfAborted()
     return demo(name)
   }

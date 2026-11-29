@@ -34,7 +34,8 @@ export async function runDemoComparison(
       if (!demoHarnesses.some((option) => option.id === harness && option.agent === agent && option.available)) {
         throw new ApiError(400, 'harness_unavailable', 'The agent is unavailable.')
       }
-      const task_id = await workspace.create({ ...spec, ...entry, group: result.group })
+      const model = entry.model ?? (harness === 'claude' ? 'claude-sonnet-4-6' : 'gpt-6.2-sol')
+      const task_id = await workspace.create({ ...spec, ...entry, model, group: result.group })
       start(await workspace.startTurn(task_id, spec.prompt))
       result.tasks.push({ harness, agent, task_id })
     } catch (error: unknown) {

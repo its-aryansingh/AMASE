@@ -18,14 +18,14 @@ function useLayout() {
   return layout
 }
 
-export function usePanes() {
+export function usePanes(startInCompare = false) {
   const layout = useLayout()
   const wide = layout === 'columns'
   const narrow = layout === 'narrow'
   const [sidebar, setSidebar] = useState<boolean>()
   const [inspector, setInspector] = useState<boolean>()
   const showSidebar = sidebar ?? !narrow
-  const inspectorRequested = inspector ?? wide
+  const inspectorRequested = inspector ?? (wide && !startInCompare)
   const showInspector = inspectorRequested && !(narrow && showSidebar)
 
   const previous = useRef({ narrow, showSidebar, showInspector })

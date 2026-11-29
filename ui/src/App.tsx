@@ -141,7 +141,8 @@ function Workspace({ runtime, onUnauthorized }: { runtime: WorkspaceRuntime; onU
     <StoreContext value={store}>
       <NowContext value={runtime.now}>
         <CommandsDisabledContext value={commandsNotReady ? notReadyMessage : undefined}>
-          <AppShell api={guardedApi} demo={demo} retry={retry} retryVersion={retryVersion} helloVersion={helloVersion} />
+          <AppShell api={guardedApi} demo={demo} startInCompare={runtime.scenario === 'compare'}
+            retry={retry} retryVersion={retryVersion} helloVersion={helloVersion} />
           <Toasts items={toasts} onDismiss={dismissToast} />
         </CommandsDisabledContext>
       </NowContext>

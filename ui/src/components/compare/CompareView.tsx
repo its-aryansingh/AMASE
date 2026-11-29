@@ -6,7 +6,8 @@ import { useNow } from '../../state/now.tsx'
 import { useStore } from '../../state/store.ts'
 import { IssueLink } from '../sidebar/IssueField.tsx'
 import { relativeAge, repoName } from '../shell/format.ts'
-import { agentLabel, CompareColumn } from './CompareColumn.tsx'
+import { CompareColumn } from './CompareColumn.tsx'
+import { agentLabel } from './agentLabel.ts'
 
 export function CompareView({ api, group, expected, waiting, inert, openTask, reviewApproval }: {
   api: Api

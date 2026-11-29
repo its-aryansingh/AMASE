@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Api } from '../../api/client.ts'
 import { apiErrorToast } from '../../api/errors.ts'
 import { isIssueUrl, issuePrompt } from '../../api/issue.ts'
@@ -25,7 +25,7 @@ export function IssueField({ api, issue, prompt, onIssue, onPrompt, onPending }:
   const [error, setError] = useState<string>()
   const inFlight = useRef(false)
   const latestPrompt = useRef(prompt)
-  latestPrompt.current = prompt
+  useLayoutEffect(() => { latestPrompt.current = prompt }, [prompt])
 
   async function fetchIssue() {
     if (inFlight.current) return
