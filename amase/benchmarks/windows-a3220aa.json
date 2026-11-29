@@ -1,0 +1,62 @@
+{
+  "measured_at": "2026-11-29T20:05:49.8694876Z",
+  "host": {
+    "os": "windows",
+    "arch": "amd64",
+    "cpu_model": "Intel(R) Core(TM) i3-7020U CPU @ 2.30GHz",
+    "logical_cpus": 4,
+    "go_version": "go1.25.5",
+    "commit": "a3220aa",
+    "build_dirty": false
+  },
+  "timer": "QueryPerformanceCounter",
+  "quick": false,
+  "policy_decision": {
+    "samples": 200000,
+    "p50_ns": 10700,
+    "p95_ns": 104500,
+    "p99_ns": 180700
+  },
+  "policy_allocs_per_op": 35.42105,
+  "pre_tool_use_in_process": {
+    "samples": 200000,
+    "p50_ns": 22600,
+    "p95_ns": 53600,
+    "p99_ns": 230800
+  },
+  "pre_tool_use_loopback_http": {
+    "samples": 10000,
+    "p50_ns": 222900,
+    "p95_ns": 314800,
+    "p99_ns": 454600
+  },
+  "command_hook_spawn": {
+    "samples": 200,
+    "p50_ns": 16351000,
+    "p95_ns": 19918600,
+    "p99_ns": 21893900
+  },
+  "toolgate_catch_rate": {
+    "toolgate_caught": 11,
+    "regex_caught": 6,
+    "total": 11
+  },
+  "bash_complete_rewind": {
+    "files_byte_identical": 6,
+    "elapsed_ns": 1033780100
+  },
+  "waste_fixture": {
+    "samples": 200,
+    "p50_ns": 690600,
+    "p95_ns": 963200,
+    "p99_ns": 1910800
+  },
+  "daemon_rss": {
+    "zero_worktrees_bytes": 12480512,
+    "three_worktrees_bytes": 13250560
+  },
+  "binary": {
+    "bytes": 9195520,
+    "ui_embedded": true
+  }
+}
