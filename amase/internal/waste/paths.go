@@ -11,8 +11,13 @@ import (
 	"strings"
 )
 
-// TranscriptPaths expands directories in lexical order and removes repeated
-// paths while preserving the order of the user's arguments.
+type transcriptFile struct {
+	path string
+	info fs.FileInfo
+}
+
+// TranscriptPaths expands directories in lexical order and keeps the first
+// path to each physical file in the user's argument order.
 func TranscriptPaths(ctx context.Context, args []string) ([]string, error) {
 	discover := len(args) == 0
 	if discover {
@@ -23,7 +28,7 @@ func TranscriptPaths(ctx context.Context, args []string) ([]string, error) {
 		args = []string{filepath.Join(home, ".claude", "projects")}
 	}
 	var paths []string
-	seen := make(map[string]bool)
+	var seen []fs.FileInfo
 	for _, arg := range args {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -40,12 +45,12 @@ func TranscriptPaths(ctx context.Context, args []string) ([]string, error) {
 			return nil, err
 		}
 
-		var found []string
+		var found []transcriptFile
 		switch {
 		case info.IsDir():
 			found, err = directoryTranscripts(ctx, path)
 		case info.Mode().IsRegular() && !discover:
-			found = []string{path}
+			found = []transcriptFile{{path: path, info: info}}
 		default:
 			return nil, fmt.Errorf("%q: expected a transcript file or directory", path)
 		}
@@ -53,13 +58,12 @@ func TranscriptPaths(ctx context.Context, args []string) ([]string, error) {
 			return nil, err
 		}
 		for _, candidate := range found {
-			key, err := filepath.Abs(candidate)
-			if err != nil {
+			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			if !seen[key] {
-				seen[key] = true
-				paths = append(paths, candidate)
+			if !slices.ContainsFunc(seen, func(prior fs.FileInfo) bool { return os.SameFile(prior, candidate.info) }) {
+				seen = append(seen, candidate.info)
+				paths = append(paths, candidate.path)
 			}
 		}
 	}
@@ -77,7 +81,7 @@ func expandHome(arg string) (string, error) {
 	return filepath.Clean(arg), nil
 }
 
-func directoryTranscripts(ctx context.Context, root string) ([]string, error) {
+func directoryTranscripts(ctx context.Context, root string) ([]transcriptFile, error) {
 	// WalkDir won't follow symlinks inside a tree. An explicitly named
 	// directory may itself be an alias.
 	info, err := os.Lstat(root)
@@ -91,7 +95,7 @@ func directoryTranscripts(ctx context.Context, root string) ([]string, error) {
 			return nil, err
 		}
 	}
-	var paths []string
+	var paths []transcriptFile
 	err = filepath.WalkDir(resolved, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -100,14 +104,18 @@ func directoryTranscripts(ctx context.Context, root string) ([]string, error) {
 			return err
 		}
 		if entry.Type().IsRegular() && filepath.Ext(path) == ".jsonl" {
+			info, err := entry.Info()
+			if err != nil {
+				return err
+			}
 			rel, err := filepath.Rel(resolved, path)
 			if err != nil {
 				return err
 			}
-			paths = append(paths, filepath.Join(root, rel))
+			paths = append(paths, transcriptFile{path: filepath.Join(root, rel), info: info})
 		}
 		return nil
 	})
-	slices.Sort(paths)
+	slices.SortFunc(paths, func(a, b transcriptFile) int { return strings.Compare(a.path, b.path) })
 	return paths, err
 }
