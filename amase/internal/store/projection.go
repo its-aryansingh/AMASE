@@ -25,21 +25,23 @@ type Daemon struct {
 }
 
 type Task struct {
-	ID         string  `json:"id"`
-	RepoID     string  `json:"repo_id"`
-	Harness    string  `json:"harness"`
-	Agent      string  `json:"agent,omitempty"`
-	BaseRef    string  `json:"base_ref"`
-	Prompt     string  `json:"prompt"`
-	Worktree   string  `json:"worktree,omitempty"`
-	Branch     string  `json:"branch,omitempty"`
-	Session    string  `json:"session,omitempty"`
-	ProviderID string  `json:"provider_id,omitempty"`
-	Model      string  `json:"model,omitempty"`
-	Removed    bool    `json:"removed,omitempty"`
-	Turns      []*Turn `json:"turns"`
-	Usage      Usage   `json:"usage"`
-	Signals    int     `json:"signals"`
+	ID         string          `json:"id"`
+	RepoID     string          `json:"repo_id"`
+	Harness    string          `json:"harness"`
+	Agent      string          `json:"agent,omitempty"`
+	BaseRef    string          `json:"base_ref"`
+	Prompt     string          `json:"prompt"`
+	Group      string          `json:"group,omitempty"`
+	Issue      *event.IssueRef `json:"issue,omitempty"`
+	Worktree   string          `json:"worktree,omitempty"`
+	Branch     string          `json:"branch,omitempty"`
+	Session    string          `json:"session,omitempty"`
+	ProviderID string          `json:"provider_id,omitempty"`
+	Model      string          `json:"model,omitempty"`
+	Removed    bool            `json:"removed,omitempty"`
+	Turns      []*Turn         `json:"turns"`
+	Usage      Usage           `json:"usage"`
+	Signals    int             `json:"signals"`
 }
 
 type Turn struct {
@@ -107,7 +109,10 @@ func (s *State) apply(c Committed) {
 	case event.TaskCreated:
 		var d event.TaskCreatedData
 		if e.Decode(&d) == nil {
-			s.Tasks[d.TaskID] = &Task{ID: d.TaskID, RepoID: d.RepoID, Harness: d.Harness, Agent: d.Agent, BaseRef: d.BaseRef, Prompt: d.Prompt}
+			s.Tasks[d.TaskID] = &Task{
+				ID: d.TaskID, RepoID: d.RepoID, Harness: d.Harness, Agent: d.Agent,
+				BaseRef: d.BaseRef, Prompt: d.Prompt, Group: d.Group, Issue: d.Issue,
+			}
 		}
 	case event.WorktreeCreated:
 		var d event.WorktreeData
@@ -251,6 +256,10 @@ func (s *State) clone() State {
 	out.Tasks = make(map[string]*Task, len(s.Tasks))
 	for k, t := range s.Tasks {
 		ct := *t
+		if t.Issue != nil {
+			issue := *t.Issue
+			ct.Issue = &issue
+		}
 		ct.Turns = make([]*Turn, len(t.Turns))
 		for i, tr := range t.Turns {
 			c := *tr

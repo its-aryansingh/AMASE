@@ -49,12 +49,22 @@ type RepoRegisteredData struct {
 }
 
 type TaskCreatedData struct {
-	TaskID  string `json:"task_id"`
-	RepoID  string `json:"repo_id"`
-	Harness string `json:"harness"`
-	Agent   string `json:"agent,omitempty"`
-	BaseRef string `json:"base_ref"`
-	Prompt  string `json:"prompt"`
+	TaskID  string    `json:"task_id"`
+	RepoID  string    `json:"repo_id"`
+	Harness string    `json:"harness"`
+	Agent   string    `json:"agent,omitempty"`
+	BaseRef string    `json:"base_ref"`
+	Prompt  string    `json:"prompt"`
+	Group   string    `json:"group,omitempty"`
+	Issue   *IssueRef `json:"issue,omitempty"`
+}
+
+// IssueRef identifies the GitHub issue that supplied a task's prompt.
+type IssueRef struct {
+	URL    string `json:"url"`
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Title  string `json:"title"`
 }
 
 type WorktreeData struct {

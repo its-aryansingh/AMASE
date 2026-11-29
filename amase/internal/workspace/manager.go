@@ -48,6 +48,8 @@ type TaskSpec struct {
 	Prompt  string
 	BaseRef string
 	MaxUSD  float64
+	Group   string
+	Issue   *event.IssueRef
 }
 
 type TaskInfo struct {
@@ -181,6 +183,7 @@ func (m *Manager) CreateTask(ctx context.Context, spec TaskSpec) (TaskInfo, erro
 	task.emit(event.TaskCreated, 0, event.TaskCreatedData{
 		TaskID: task.info.ID, RepoID: task.info.RepoID, Harness: string(spec.Harness), Agent: event.Clip(spec.Agent, 1024),
 		BaseRef: event.Clip(baseRef, 1024), Prompt: journalText(spec.Prompt),
+		Group: spec.Group, Issue: spec.Issue,
 	})
 	if err := task.createWorktree(ctx, baseRef); err != nil {
 		return TaskInfo{}, err
