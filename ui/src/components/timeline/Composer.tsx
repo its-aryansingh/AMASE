@@ -1,6 +1,5 @@
 import { useContext, useId, useRef, useState } from 'react'
 import type { Api } from '../../api/client.ts'
-import { apiErrorToast } from '../../api/errors.ts'
 import type { ProjectedTask } from '../../state/model.ts'
 import { Button } from '../primitives/Button.tsx'
 import { Icon } from '../primitives/Icon.tsx'
@@ -17,7 +16,6 @@ export function Composer({ api, task }: { api: Api; task: ProjectedTask }) {
   const [prompt, setPrompt] = useState('')
   const [acceptedTurn, setAcceptedTurn] = useState<number>()
   const [sending, setSending] = useState(false)
-  const [error, setError] = useState<string>()
   const submitting = useRef(false)
   const id = useId()
   const waiting = acceptedTurn !== undefined && acceptedTurn > (last?.n ?? 0)
@@ -28,13 +26,12 @@ export function Composer({ api, task }: { api: Api; task: ProjectedTask }) {
     if (!prompt.trim() || disabled || submitting.current) return
     submitting.current = true
     setSending(true)
-    setError(undefined)
     try {
       const response = await api.sendTurn(task.id, { prompt: prompt.trim() })
       setAcceptedTurn(response.turn)
       setPrompt('')
-    } catch (error: unknown) {
-      setError(apiErrorToast(error, 'sendTurn', 'Could not send the turn. Try again.'))
+    } catch {
+      // The command wrapper reports the failure. Keep the draft for retry.
     } finally {
       submitting.current = false
       setSending(false)
@@ -64,8 +61,6 @@ export function Composer({ api, task }: { api: Api; task: ProjectedTask }) {
             )}
           </DisabledTooltip>
         </div>
-        {error !== undefined && <p role="status" className="workspace-error composer-error">{error}</p>}
-        {controls?.interruptError !== undefined && <p role="status" className="workspace-error composer-error">{controls.interruptError}</p>}
       </form>
     </footer>
   )

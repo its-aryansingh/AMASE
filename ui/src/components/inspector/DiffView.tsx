@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Api } from '../../api/client.ts'
-import { apiErrorToast } from '../../api/errors.ts'
+import { mapApiError } from '../../api/errors.ts'
+import { cn } from '../../lib/cn.ts'
 import { parseDiff } from '../../lib/diff.ts'
 import type { DiffFile } from '../../lib/diff.ts'
 import type { ProjectedTurn } from '../../state/model.ts'
@@ -11,7 +12,7 @@ import { Kbd } from '../primitives/Kbd.tsx'
 import { Spinner } from '../primitives/Spinner.tsx'
 import { DiffFiles } from './DiffFiles.tsx'
 
-type DiffResult = { files: DiffFile[] } | { error: string }
+type DiffResult = { files: DiffFile[] } | { message: string; unavailable: boolean }
 
 function TurnDiff({ api, taskId, turn }: { api: Api; taskId: string; turn: number }) {
   const [response, setResponse] = useState<{ api: Api; result: DiffResult }>()
@@ -23,9 +24,9 @@ function TurnDiff({ api, taskId, turn }: { api: Api; taskId: string; turn: numbe
         const text = await api.diff(taskId, turn, controller.signal)
         if (!controller.signal.aborted) setResponse({ api, result: { files: parseDiff(text) } })
       } catch (error) {
-        if (!controller.signal.aborted) setResponse({
-          api, result: { error: apiErrorToast(error, 'diff', 'The diff could not be loaded.') },
-        })
+        if (controller.signal.aborted) return
+        const { message, notReady } = mapApiError(error, 'diff', 'The diff could not be loaded.')
+        setResponse({ api, result: { message, unavailable: notReady } })
       }
     }
     void load()
@@ -39,10 +40,11 @@ function TurnDiff({ api, taskId, turn }: { api: Api; taskId: string; turn: numbe
     <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
       {!result ? (
         <div className="rounded-md border border-line bg-bg-0 p-3"><Spinner label="Loading changes…" /></div>
-      ) : 'error' in result ? (
-        <div role="status" className="flex items-start gap-2 rounded-md border border-deny-line bg-deny-bg p-3">
-          <Icon name="alert" className="mt-0.5 text-deny" />
-          <p className="whitespace-pre-wrap wrap-anywhere">{result.error}</p>
+      ) : 'message' in result ? (
+        <div role="status" className={cn('flex items-start gap-2 rounded-md border p-3',
+          result.unavailable ? 'border-line bg-bg-0 text-fg-2' : 'border-deny-line bg-deny-bg')}>
+          <Icon name={result.unavailable ? 'diff' : 'alert'} className={cn('mt-0.5', !result.unavailable && 'text-deny')} />
+          <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{result.message}</p>
         </div>
       ) : (
         <p role="status" className="flex items-center gap-2 rounded-md border border-line bg-bg-0 p-3 text-fg-2">

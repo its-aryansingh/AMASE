@@ -178,7 +178,6 @@
   }
   .composer-input { resize: vertical; max-height: 12rem; }
   .composer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .45rem; }
-  .composer-error { grid-column: 1 / -1; }
 
   @media (max-width: 680px) {
     .timeline-composer { grid-template-columns: minmax(0, 1fr); }
