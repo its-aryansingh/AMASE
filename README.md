@@ -114,6 +114,8 @@ goose's real trait signature — the upstream path described in
 
 | path | what |
 |---|---|
+| `amase/` | the Go workspace (`amase serve`, `run`, `verify`, `demo`, `waste`), runtime adapters, policy gate, and journals |
+| `ui/` | the React + TypeScript + Tailwind web UI, built into `amase/web/dist` and embedded in the Go binary |
 | `code/` | the `amase` Python package, tests, and benchmarks |
 | `code/DECISIONS.md` | D1–D5: language choice, the three-language benchmark, the competitive analysis, the memory backend |
 | `toolgate/` | the Go guard: MCP server, CLI, rule engine, journal |
