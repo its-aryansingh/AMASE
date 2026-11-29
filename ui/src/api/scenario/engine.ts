@@ -4,13 +4,14 @@ import type { Feed } from '../feed.ts'
 import type { AmaseEvent, State, Task } from '../types.ts'
 import { seedEmpty } from './empty.ts'
 import { seedRecovery } from './recovery.ts'
+import { seedStress } from './stress.ts'
 import { ScenarioApprovals } from './tools.ts'
 import { seedTwoAgents } from './two-agents.ts'
 import { ScenarioWorkspace } from './workspace.ts'
 import type { TurnScope } from './workspace.ts'
 
-export type ScenarioName = 'two-agents' | 'recovery' | 'empty'
-const seeds = { 'two-agents': seedTwoAgents, recovery: seedRecovery, empty: seedEmpty }
+const seeds = { 'two-agents': seedTwoAgents, recovery: seedRecovery, empty: seedEmpty, stress: seedStress }
+export type ScenarioName = keyof typeof seeds
 
 export function createScenarioEngine(name: ScenarioName) {
   const workspace = new ScenarioWorkspace()

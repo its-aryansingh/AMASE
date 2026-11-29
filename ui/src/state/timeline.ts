@@ -45,7 +45,9 @@ type ToolEvent = Extract<AmaseEvent, { type:
   | 'ToolRequested' | 'PolicyDecided' | 'ApprovalRequested' | 'ToolCompleted' | 'AttritionDetected'
 }>
 
-export function joinToolCall(state: AppState, event: ToolEvent): AppState {
+export type ToolWriter = (map: AppState['tools'], key: string, value: ToolCall) => AppState['tools']
+
+export function joinToolCall(state: AppState, event: ToolEvent, writeTool: ToolWriter): AppState {
   const callId = event.data.call_id
   // No stable pair exists for an empty call ID or an unstamped session.
   const key = event.session && callId ? JSON.stringify([event.session, callId]) : String(event.seq)
@@ -59,7 +61,7 @@ export function joinToolCall(state: AppState, event: ToolEvent): AppState {
     case 'AttritionDetected': tool.attrition = [...tool.attrition, event.data]; break
   }
   tool.ungated = tool.request !== undefined && tool.decisions.length === 0
-  const next = { ...state, tools: put(state.tools, key, tool) }
+  const next = { ...state, tools: writeTool(state.tools, key, tool) }
   return existing ? next : addTimelineItem(next, event.task, {
     kind: 'tool', key, seq: event.seq, session: event.session, turn: event.turn,
   })

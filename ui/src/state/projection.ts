@@ -1,7 +1,9 @@
 import type { AmaseEvent, Envelope, Usage, UsageReportedData } from '../api/types.ts'
+import type { FeedUpdate } from '../api/feed.ts'
 import { emptyUsage, put } from './model.ts'
-import type { AppState, ProjectedTask, ProjectedTurn, TimelineEvent } from './model.ts'
+import type { AppState, ProjectedTask, ProjectedTurn, TimelineEvent, ToolCall } from './model.ts'
 import { addTimelineItem, joinToolCall, replaceTurnCompletion } from './timeline.ts'
+import type { ToolWriter } from './timeline.ts'
 
 export { initialState } from './model.ts'
 export type { AppState, Connection, ProjectedApproval, ProjectedTask, ProjectedTurn, TimelineItem, ToolCall } from './model.ts'
@@ -49,6 +51,25 @@ function settleHookCompletions(tasks: AppState['tasks']): AppState['tasks'] {
 }
 
 export function project(previous: AppState, event: AmaseEvent): AppState {
+  return applyEvent(previous, event, put)
+}
+
+export function projectFrame(previous: AppState, updates: readonly FeedUpdate[]): AppState {
+  let tools: Map<string, ToolCall> | undefined
+  const writeTool: ToolWriter = (map, key, value) => {
+    if (!tools) tools = new Map(map)
+    return tools.set(key, value)
+  }
+  let state = previous
+  for (const update of updates) {
+    state = update.kind === 'event'
+      ? applyEvent(state, update.event, writeTool)
+      : { ...state, connection: update.connection }
+  }
+  return state
+}
+
+function applyEvent(previous: AppState, event: AmaseEvent, writeTool: ToolWriter): AppState {
   if (event.seq <= previous.lastSeq) return previous
   const state: AppState = {
     ...previous, lastSeq: event.seq, lastEventAt: event.ts, ledger: { seq: event.seq, tip: event.hash },
@@ -146,7 +167,7 @@ export function project(previous: AppState, event: AmaseEvent): AppState {
           ...data, id, task: event.task ?? '', session: event.session ?? '', turn: event.turn ?? 0,
           state: 'pending', requestedAt: event.ts,
         }),
-      }, event)
+      }, event, writeTool)
       return withTimeline(next, event)
     }
     case 'ApprovalResolved':
@@ -164,7 +185,7 @@ export function project(previous: AppState, event: AmaseEvent): AppState {
     case 'PolicyDecided':
     case 'ToolCompleted':
     case 'AttritionDetected':
-      return joinToolCall(state, event)
+      return joinToolCall(state, event, writeTool)
     case 'AssistantText':
     case 'RewindPerformed':
     case 'PinInjected':

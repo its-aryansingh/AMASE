@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react'
 import type { FeedUpdate } from '../api/feed.ts'
 import type { State } from '../api/types.ts'
-import { initialState, project } from './projection.ts'
+import { initialState, projectFrame } from './projection.ts'
 import type { AppState, ProjectedTask } from './model.ts'
 
 function snapshotSummary(snapshot: State) {
@@ -28,11 +28,7 @@ export function createStore(snapshot?: State) {
   function flush() {
     frame = undefined
     const before = state
-    for (const update of pending.splice(0)) {
-      state = update.kind === 'event'
-        ? project(state, update.event)
-        : { ...state, connection: update.connection }
-    }
+    state = projectFrame(state, pending.splice(0))
     if (before === state) return
 
     // Replay starts at zero and owns the projection. The snapshot can supply
