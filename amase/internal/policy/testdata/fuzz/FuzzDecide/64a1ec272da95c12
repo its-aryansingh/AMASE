@@ -1,0 +1,5 @@
+go test fuzz v1
+string("Bash")
+string("Curl A00AAA00://\x9f")
+string("0")
+byte('d')

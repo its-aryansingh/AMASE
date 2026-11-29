@@ -1,0 +1,5 @@
+go test fuzz v1
+string("\x02")
+string("sudo A0")
+string("0")
+byte('\x00')

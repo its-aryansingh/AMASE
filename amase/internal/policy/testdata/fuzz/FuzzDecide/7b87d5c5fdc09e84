@@ -1,0 +1,5 @@
+go test fuzz v1
+string("\xe9\xec00")
+string("000000000000000000000000000")
+string("0")
+byte('\x15')

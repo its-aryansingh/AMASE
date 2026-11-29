@@ -1,0 +1,5 @@
+go test fuzz v1
+string("Bash")
+string("0 \x81A000000")
+string("0")
+byte('+')

@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("aaaa aaaaa000aaaaaaa aA")
+string("0")
+byte('\x1f')

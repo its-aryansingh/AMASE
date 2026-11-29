@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("0\x1b\n\"\nA\n{\"method\":\"item/started\"}\n\"\x01")

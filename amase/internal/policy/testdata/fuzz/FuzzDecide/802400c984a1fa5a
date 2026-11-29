@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("curl a0000://aaaa0\xe2a#aaA&A")
+string("0")
+byte('/')

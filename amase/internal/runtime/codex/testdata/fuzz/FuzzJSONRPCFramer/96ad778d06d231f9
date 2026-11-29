@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"result\":{}}\n{\"method\":\"0\"}\n{\"method\":\"0\",\"pArAms\":{}}\n{\"method\":\"0\",\"pArAms\":{}}\n{\"id\":0,\"result\":{}}\n{\"method\":\"item/completed\",\"pArAms\":{\"item\":{}}}\n{\"method\":\"item/started\",\"pArAms\":{\"item\":{}}}\n{\"method\":\"0\",\"pArAms\":{}}")

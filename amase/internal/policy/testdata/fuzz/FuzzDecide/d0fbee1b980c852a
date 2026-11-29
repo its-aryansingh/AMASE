@@ -1,0 +1,5 @@
+go test fuzz v1
+string("̾\x85\x9d\x8e\xe8\xe4\xf20\xd0\xca")
+string("0")
+string("0")
+byte('A')

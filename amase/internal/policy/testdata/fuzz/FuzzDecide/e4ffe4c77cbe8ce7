@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("sh -c \"0 A\xa2&\xa2")
+string("0")
+byte('L')

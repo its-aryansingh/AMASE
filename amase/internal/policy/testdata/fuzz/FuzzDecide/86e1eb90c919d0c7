@@ -1,0 +1,5 @@
+go test fuzz v1
+string("߃")
+string("ԅԯ")
+string("0")
+byte('\x0e')

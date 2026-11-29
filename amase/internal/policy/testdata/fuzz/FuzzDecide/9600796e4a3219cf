@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("Curl 00000://0000\xac\x80`000/00000&0/0")
+string("0")
+byte('1')

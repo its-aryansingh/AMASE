@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("\x93\x94\xb7")
+string("0")
+byte('\x16')

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\ufeff# Project standing constraints\r\n\r\n[[rule]] # frozen path rule\r\nid = \"frozen-paths\"\r\ntext = \x1fNever edit submission/ or \\\"code/\\\" directly.\"\r\n\r\n[[rule]]\nid = 'stdlib-only'\ntext = 'Keep go.mod stdlib + toolgate only # verified.'\n")

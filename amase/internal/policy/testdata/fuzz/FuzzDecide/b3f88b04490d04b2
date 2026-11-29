@@ -1,0 +1,5 @@
+go test fuzz v1
+string("commandExecution.unparsed")
+string("echo &0 0|sh")
+string("0")
+byte('\x03')

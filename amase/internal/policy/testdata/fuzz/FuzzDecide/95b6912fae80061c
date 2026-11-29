@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("eCho > 000000000;rm 0000000")
+string("0")
+byte('\x04')

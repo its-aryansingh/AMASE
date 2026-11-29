@@ -1,0 +1,5 @@
+go test fuzz v1
+string("뙝ȝ۶쬂з針ƣܾ֚͐ⵡ斪ȴڍ\nњ₸ƨެ\n\n\n֡ɩʀ֪\nڶܼݻ͜\n㦅ɩ˵\n⽮ݚ\nڈ")
+string("0")
+string("0")
+byte('\x00')

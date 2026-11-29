@@ -1,0 +1,5 @@
+go test fuzz v1
+string("Еֶژȣ")
+string("0")
+string("0")
+byte('\u0091')

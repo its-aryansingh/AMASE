@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("\U000ededc0")
+string("0")
+byte('\u0097')

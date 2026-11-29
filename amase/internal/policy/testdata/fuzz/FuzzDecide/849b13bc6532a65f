@@ -1,0 +1,5 @@
+go test fuzz v1
+string("commandExecution")
+string("pwsh A -c \"0 A/&\xa2")
+string("0")
+byte('\x00')

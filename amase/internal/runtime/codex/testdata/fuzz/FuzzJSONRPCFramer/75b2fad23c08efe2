@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"id\":\"\",\"method\":\"\xa00000000000000000\",\"pArAms\":{\"CommAnd\":\"0000 00\"}} ")

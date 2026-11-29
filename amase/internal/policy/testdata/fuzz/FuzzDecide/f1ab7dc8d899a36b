@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("\xa6\xe1\x9c\xff\xb5Ҟ\xb5\xd2\xf7឵")
+string("0")
+byte('\x01')

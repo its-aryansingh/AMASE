@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("[[rule]]\nid=\"000000\"\ntext=\"0\\n\\r 0\\b\\b\\u0000000000000\"")

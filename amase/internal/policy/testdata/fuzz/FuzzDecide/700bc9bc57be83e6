@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("\xd600\xec0\x800\xf1")
+string("0")
+byte('\x03')

@@ -1,0 +1,5 @@
+go test fuzz v1
+string("mcp__\x8d")
+string("")
+string("0")
+byte('\x00')

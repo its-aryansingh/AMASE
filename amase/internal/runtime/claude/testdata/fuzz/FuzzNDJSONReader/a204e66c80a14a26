@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"\":\"\x81\xe40\x8a\xc6\xf2\xda\",\"\":\x1a")

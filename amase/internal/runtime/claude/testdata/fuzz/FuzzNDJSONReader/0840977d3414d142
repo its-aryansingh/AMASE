@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"tys\": [\"design\", \"design-sync\", \"datavia\", \"<16 more items trimmed>\"], \"plugins\": [{\"ne_an#hropic\": true, \"uuid\": \"a8818d7\\\\demo-repo\", \"additional_directories\": [], \"me_raises\": false, \"vi7w_mode\": ll\\\\v1.0\\\\powershell.exe\"}")

@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("\x85\xd2\xf7 \x9c\xff \xb5\x84\x80\xc9\xf5\xc6\xce\xce\xfd")
+string("0")
+byte('@')

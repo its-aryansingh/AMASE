@@ -1,0 +1,5 @@
+go test fuzz v1
+string("PowerShell")
+string("curl 000000\xfa00\xfaaaaa0a0aa")
+string("0")
+byte('\x00')

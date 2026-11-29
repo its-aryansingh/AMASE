@@ -1,0 +1,5 @@
+go test fuzz v1
+string("Bash")
+string("00\x81\xb30\x8f\xc60A00 0aa0a000000aaa0a0aa 00")
+string("0")
+byte('\x00')
