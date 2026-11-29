@@ -81,7 +81,7 @@ type block struct {
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`
 	Input     json.RawMessage `json:"input"`
-	ToolUseID string          `json:"tool_use_id"`
+	ToolUseID json.RawMessage `json:"tool_use_id"`
 	IsError   json.RawMessage `json:"is_error"`
 	Content   json.RawMessage `json:"content"`
 }
@@ -144,6 +144,7 @@ func (t *transcript) addRecord(raw []byte, line int, responses map[string]int, c
 			continue
 		}
 		if entry.Kind == "user" && b.Kind == "tool_result" {
+			// Even an unlinkable result makes row-level metadata ambiguous.
 			toolResults++
 		}
 		blocks = append(blocks, b)
@@ -159,7 +160,11 @@ func (t *transcript) addRecord(raw []byte, line int, responses map[string]int, c
 			calls[b.ID] = call
 			t.calls = append(t.calls, call)
 		case entry.Kind == "user" && b.Kind == "tool_result":
-			if call := calls[b.ToolUseID]; call != nil && call.result == nil {
+			var id string
+			if json.Unmarshal(b.ToolUseID, &id) != nil {
+				continue
+			}
+			if call := calls[id]; call != nil && call.result == nil {
 				result := newToolResult(b, line, call, resultMetadata)
 				call.result = result
 				t.results = append(t.results, result)

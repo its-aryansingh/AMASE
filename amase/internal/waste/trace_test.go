@@ -150,3 +150,33 @@ func TestSingleToolResultRowRetainsMetadataWithTextBlock(t *testing.T) {
 		t.Fatalf("multi-tool_result row should ignore ambiguous row metadata: %+v", multiTrace.results)
 	}
 }
+
+func TestRowMetadataIgnoresUnlinkableToolResults(t *testing.T) {
+	const call = `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"test","name":"Bash","input":{"command":"go test"}}]}}`
+	const result = `{"type":"tool_result","tool_use_id":"test","content":"ok"}`
+	for _, tc := range []struct {
+		name   string
+		block  string
+		status testOutcome
+	}{
+		{"text block", `{"type":"text","text":"note"}`, testFailed},
+		{"unknown result ID", `{"type":"tool_result","tool_use_id":"orphan"}`, testPassed},
+		{"numeric result ID", `{"type":"tool_result","tool_use_id":123}`, testPassed},
+		{"object result ID", `{"type":"tool_result","tool_use_id":{}}`, testPassed},
+		{"missing result ID", `{"type":"tool_result"}`, testPassed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := fmt.Sprintf(`{"type":"user","toolUseResult":{"exitCode":1},"message":{"content":[%s,%s]}}`, result, tc.block)
+			trace, err := readTranscript(t.Context(), strings.NewReader(call+"\n"+row))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(trace.results) != 1 {
+				t.Fatalf("got %d results, want 1", len(trace.results))
+			}
+			if got := trace.results[0].test; got != tc.status {
+				t.Errorf("test outcome=%v, want %v", got, tc.status)
+			}
+		})
+	}
+}
