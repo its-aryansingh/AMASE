@@ -59,3 +59,22 @@ func TestAuditCancellation(t *testing.T) {
 		t.Fatalf("read error = %v, want context canceled", err)
 	}
 }
+
+func TestMalformedMessageEnvelope(t *testing.T) {
+	input := `{"type":"assistant","message":null}
+{"type":"assistant","message":"raw string"}
+{"type":"assistant","message":[]}
+{"type":"assistant","message":{"id":123}}
+{"type":"assistant"}
+{"type":"user","message":42}
+{"type":"user","message":{"content":"continue"}}
+{"type":"assistant","message":{"id":"msg_1","model":"claude-sonnet-5","usage":{"input_tokens":7}}}
+{"type":"system"}`
+	r, err := analyze(t.Context(), "envelopes.jsonl", strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Entries != 3 || r.SkippedLines != 6 || r.AssistantTurns != 1 || r.TotalTokens != 7 {
+		t.Fatalf("unexpected envelope accounting: %+v", r)
+	}
+}

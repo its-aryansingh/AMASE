@@ -117,12 +117,14 @@ func (t *transcript) addRecord(raw []byte, line int, responses map[string]int, c
 		t.skipped++
 		return
 	}
-	t.entries++
-	if entry.Kind != "assistant" && entry.Kind != "user" {
+	var msg message
+	hasMessage := entry.Kind == "assistant" || entry.Kind == "user"
+	if hasMessage && !decodeObject(entry.Message, &msg) {
+		t.skipped++
 		return
 	}
-	var msg message
-	if !decodeObject(entry.Message, &msg) {
+	t.entries++
+	if !hasMessage {
 		return
 	}
 	if entry.Kind == "assistant" {
