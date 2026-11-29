@@ -3,10 +3,10 @@ import type { Api } from '../../api/client.ts'
 import { registerKey } from '../../lib/keys.ts'
 import type { ProjectedApproval } from '../../state/model.ts'
 import { useStore } from '../../state/store.ts'
+import { Inspector } from '../inspector/Inspector.tsx'
 import { NewTaskSheet } from '../sidebar/NewTaskSheet.tsx'
 import { Sidebar } from '../sidebar/Sidebar.tsx'
 import { ConnectionBanner } from './ConnectionBanner.tsx'
-import { InspectorPane } from './InspectorPane.tsx'
 import { Timeline } from '../timeline/Timeline.tsx'
 import { ApprovalAnnouncements } from '../timeline/ApprovalAnnouncements.tsx'
 import { TopStrip } from './TopStrip.tsx'
@@ -61,7 +61,7 @@ export function AppShell({ demo, api, retryVersion, retry }: AppShellProps) {
       <Timeline task={task} api={api} newTask={newTask} approvalFocus={approvalFocus} inert={inspectorDrawer || sidebarDrawer}
         waitingForTask={selected !== undefined && task === undefined} />
       <ApprovalAnnouncements />
-      <InspectorPane open={panes.showInspector} task={task} />
+      <Inspector api={api} open={panes.showInspector} task={task} />
       <NewTaskSheet open={newTaskOpen} api={api} close={() => setNewTaskOpen(false)} created={(id) => {
         selectTask(id)
         setNewTaskOpen(false)
