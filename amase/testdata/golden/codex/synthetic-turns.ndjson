@@ -6,19 +6,19 @@
 {"dir":"in","msg":{"id":3,"method":"turn/start","params":{"threadId":"fixture-thread","input":[{"type":"text","text":"first"}],"effort":"medium","model":"fixture-model"}}}
 {"dir":"out","msg":{"id":3,"result":{"turn":{"id":"turn-one"}}}}
 {"dir":"out","msg":{"method":"item/started","params":{"threadId":"fixture-thread","turnId":"turn-one","item":{"type":"commandExecution","id":"command","command":"echo hello"}}}}
-{"dir":"out","msg":{"id":"\u0063md<1>","method":"item/commandExecution/requestApproval","params":{"itemId":"command", "approvalId":"attempt", "command":null}}}
+{"dir":"out","msg":{"id":"\u0063md<1>","method":"item/commandExecution/requestApproval","params":{"threadId":"fixture-thread","turnId":"turn-one","itemId":"command", "approvalId":"attempt", "command":null}}}
 {"dir":"in","msg":{"id":"\u0063md<1>","result":{"decision":"accept"}}}
 {"dir":"out","msg":{"method":"item/completed","params":{"threadId":"fixture-thread","turnId":"turn-one","item":{"type":"commandExecution","id":"command","status":"completed","exitCode":1,"aggregatedOutput":"tool output"}}}}
-{"dir":"out","msg":{"id":3,"method":"item/commandExecution/requestApproval","params":{"itemId":"denied","command":"rm probe.txt"}}}
+{"dir":"out","msg":{"id":3,"method":"item/commandExecution/requestApproval","params":{"threadId":"fixture-thread","turnId":"turn-one","itemId":"denied","command":"rm probe.txt"}}}
 {"dir":"in","msg":{"id":3,"result":{"decision":"decline"}}}
-{"dir":"out","msg":{"id":10,"method":"item/commandExecution/requestApproval","params":{"itemId":"stdin","kind":"writeStdin","command":null}}}
+{"dir":"out","msg":{"id":10,"method":"item/commandExecution/requestApproval","params":{"threadId":"fixture-thread","turnId":"turn-one","itemId":"stdin","kind":"writeStdin","command":null}}}
 {"dir":"in","msg":{"id":10,"result":{"decision":"decline"}}}
-{"dir":"out","msg":{"id":11,"method":"item/commandExecution/requestApproval","params":{"itemId":"network","networkApprovalContext":{}}}}
+{"dir":"out","msg":{"id":11,"method":"item/commandExecution/requestApproval","params":{"threadId":"fixture-thread","turnId":"turn-one","itemId":"network","networkApprovalContext":{}}}}
 {"dir":"in","msg":{"id":11,"result":{"decision":"decline"}}}
-{"dir":"out","msg":{"method":"item/started","params":{"item":{"type":"fileChange","id":"change","changes":[{"path":"old.txt","kind":{"move_path":"new.txt"}}]}}}}
-{"dir":"out","msg":{"id":12,"method":"item/fileChange/requestApproval","params":{"itemId":"change","grantRoot":null}}}
+{"dir":"out","msg":{"method":"item/started","params":{"threadId":"fixture-thread","turnId":"turn-one","item":{"type":"fileChange","id":"change","changes":[{"path":"old.txt","kind":{"move_path":"new.txt"}}]}}}}
+{"dir":"out","msg":{"id":12,"method":"item/fileChange/requestApproval","params":{"threadId":"fixture-thread","turnId":"turn-one","itemId":"change","grantRoot":null}}}
 {"dir":"in","msg":{"id":12,"result":{"decision":"accept"}}}
-{"dir":"out","msg":{"id":13,"method":"item/fileChange/requestApproval","params":{"itemId":"change","grantRoot":"workspace"}}}
+{"dir":"out","msg":{"id":13,"method":"item/fileChange/requestApproval","params":{"threadId":"fixture-thread","turnId":"turn-one","itemId":"change","grantRoot":"workspace"}}}
 {"dir":"in","msg":{"id":13,"result":{"decision":"decline"}}}
 {"dir":"out","msg":{"method":"item/completed","params":{"item":{"type":"fileChange","id":"change","status":"failed"}}}}
 {"dir":"out","msg":{"id":14,"method":"item/tool/call","params":{}}}
@@ -31,7 +31,7 @@
 {"dir":"in","msg":{"id":4,"method":"turn/start","params":{"threadId":"fixture-thread","input":[{"type":"text","text":"second"}],"effort":"medium","model":"fixture-model"}}}
 {"dir":"out","msg":{"id":4,"result":{"turn":{"id":"turn-two"}}}}
 {"dir":"out","msg":{"method":"turn/completed","params":{"turn":{"id":"turn-one","status":"completed"}}}}
-{"dir":"out","msg":{"id":15,"method":"item/fileChange/requestApproval","params":{"itemId":"change"}}}
+{"dir":"out","msg":{"id":15,"method":"item/fileChange/requestApproval","params":{"threadId":"fixture-thread","turnId":"turn-two","itemId":"change"}}}
 {"dir":"in","msg":{"id":15,"result":{"decision":"decline"}}}
 {"dir":"out","msg":{"method":"error","params":{"willRetry":true,"error":{"message":"Transient"}}}}
 {"dir":"out","msg":{"method":"thread/tokenUsage/updated","params":{"turnId":"turn-two","tokenUsage":{"total":{"inputTokens":170,"cachedInputTokens":50,"cacheWriteInputTokens":7,"outputTokens":61}}}}}

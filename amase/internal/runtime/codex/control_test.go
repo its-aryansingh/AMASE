@@ -39,12 +39,14 @@ func TestFailClosedApprovals(t *testing.T) {
 		gate   runtime.Gate
 		params string
 	}{
-		"nil gate":         {nil, `{"itemId":"x","command":"echo hello"}`},
-		"unknown verdict":  {fixedVerdict("unknown"), `{"itemId":"x","command":"echo hello"}`},
-		"invalid command":  {fixedVerdict(runtime.Allow), `{"itemId":"x","command":["echo","hello"]}`},
-		"absent item ID":   {fixedVerdict(runtime.Allow), `{"command":"echo hello"}`},
-		"unrelated thread": {fixedVerdict(runtime.Allow), `{"threadId":"different","itemId":"x","command":"echo hello"}`},
-		"unrelated turn":   {fixedVerdict(runtime.Allow), `{"turnId":"different","itemId":"x","command":"echo hello"}`},
+		"nil gate":         {nil, `{"threadId":"thread","turnId":"turn-1","itemId":"x","command":"echo hello"}`},
+		"unknown verdict":  {fixedVerdict("unknown"), `{"threadId":"thread","turnId":"turn-1","itemId":"x","command":"echo hello"}`},
+		"invalid command":  {fixedVerdict(runtime.Allow), `{"threadId":"thread","turnId":"turn-1","itemId":"x","command":["echo","hello"]}`},
+		"absent item ID":   {fixedVerdict(runtime.Allow), `{"threadId":"thread","turnId":"turn-1","command":"echo hello"}`},
+		"absent thread":    {fixedVerdict(runtime.Allow), `{"turnId":"turn-1","itemId":"x","command":"echo hello"}`},
+		"absent turn":      {fixedVerdict(runtime.Allow), `{"threadId":"thread","itemId":"x","command":"echo hello"}`},
+		"unrelated thread": {fixedVerdict(runtime.Allow), `{"threadId":"different","turnId":"turn-1","itemId":"x","command":"echo hello"}`},
+		"unrelated turn":   {fixedVerdict(runtime.Allow), `{"threadId":"thread","turnId":"different","itemId":"x","command":"echo hello"}`},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -100,9 +102,9 @@ func TestEOFCancelsPendingApprovalAndWaitsForGate(t *testing.T) {
 	defer closeRelease(release)
 	h.begin()
 	h.send(turnAck)
-	h.send(`{"id":"standing","method":"item/commandExecution/requestApproval","params":{"itemId":"pending","command":"echo pending"}}`)
+	h.send(`{"id":"standing","method":"item/commandExecution/requestApproval","params":{"threadId":"thread","turnId":"turn-1","itemId":"pending","command":"echo pending"}}`)
 	await(t, h.ctx, started)
-	h.send(`{"id":"immediate","method":"item/commandExecution/requestApproval","params":{"itemId":"other","command":"echo ready"}}`)
+	h.send(`{"id":"immediate","method":"item/commandExecution/requestApproval","params":{"threadId":"thread","turnId":"turn-1","itemId":"other","command":"echo ready"}}`)
 	h.expect(`{"id":"immediate","result":{"decision":"accept"}}`)
 	if err := h.peer.CloseSend(); err != nil {
 		t.Fatal(err)
@@ -146,7 +148,7 @@ func TestRunCancellationDeclinesLateAllow(t *testing.T) {
 	h := newHarness(t, Config{Workdir: "test", Gate: gate}, nil)
 	h.begin()
 	h.send(turnAck)
-	h.send(`{"id":24,"method":"item/commandExecution/requestApproval","params":{"itemId":"x","command":"echo hello"}}`)
+	h.send(`{"id":24,"method":"item/commandExecution/requestApproval","params":{"threadId":"thread","turnId":"turn-1","itemId":"x","command":"echo hello"}}`)
 	await(t, h.ctx, started)
 	h.cancel()
 	idleCtx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -177,7 +179,7 @@ func TestApprovalWriteFailureEndsTransport(t *testing.T) {
 	h := newHarness(t, Config{Workdir: "test", Gate: fixedVerdict(runtime.Allow)}, wrap)
 	h.begin()
 	h.send(turnAck)
-	h.send(`{"id":24,"method":"item/commandExecution/requestApproval","params":{"itemId":"x","command":"echo hello"}}`)
+	h.send(`{"id":24,"method":"item/commandExecution/requestApproval","params":{"threadId":"thread","turnId":"turn-1","itemId":"x","command":"echo hello"}}`)
 	evs := h.events(1, runtime.SessionError, runtime.TurnCompleted)
 	if evs[1].Status != runtime.StatusError || !strings.Contains(evs[0].Text, "short write") {
 		t.Fatalf("events = %+v", evs)

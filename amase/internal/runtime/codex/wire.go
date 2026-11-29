@@ -103,8 +103,15 @@ func (w *writer) request(id int, method string, params any) error {
 }
 
 func (w *writer) reply(ctx context.Context, id json.RawMessage, accept bool) error {
+	return w.replyPending(ctx, id, accept, nil)
+}
+
+func (w *writer) replyPending(ctx context.Context, id json.RawMessage, accept bool, resolved *atomic.Bool) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if resolved != nil && resolved.Load() {
+		return nil
+	}
 	// A gate can return Allow after cancellation or while another write is
 	// draining. Check cancellation at the point we commit the response.
 	result := `,"result":{"decision":"decline"}}`

@@ -1,0 +1,15 @@
+{"fixture":"synthetic, schema-derived, UNVERIFIED-live","dir":"in","msg":{"id":1,"method":"initialize","params":{"clientInfo":{"name":"amase","title":"AMASE","version":"fixture-version"}}}}
+{"dir":"out","msg":{"id":1,"result":{}}}
+{"dir":"in","msg":{"method":"initialized"}}
+{"dir":"in","msg":{"id":2,"method":"thread/start","params":{"cwd":"fixture-cwd","approvalPolicy":"untrusted","sandbox":"workspace-write","ephemeral":true}}}
+{"dir":"out","msg":{"id":2,"result":{"thread":{"id":"fixture-thread"},"approvalPolicy":"untrusted","sandbox":{"type":"workspaceWrite"}}}}
+{"dir":"in","msg":{"id":3,"method":"turn/start","params":{"threadId":"fixture-thread","input":[{"type":"text","text":"Inspect the demo repository"}],"effort":"low"}}}
+{"dir":"out","msg":{"id":3,"result":{"turn":{"id":"fixture-turn"}}}}
+{"dir":"out","msg":{"method":"item/started","params":{"threadId":"fixture-thread","turnId":"fixture-turn","item":{"type":"commandExecution","id":"auto","command":"pwd","status":"inProgress"}}}}
+{"dir":"out","msg":{"method":"item/completed","params":{"threadId":"fixture-thread","turnId":"fixture-turn","item":{"type":"commandExecution","id":"auto","status":"completed","exitCode":0}}}}
+{"dir":"out","msg":{"method":"item/started","params":{"threadId":"fixture-thread","turnId":"fixture-turn","item":{"type":"commandExecution","id":"approved","command":"git status --short","status":"inProgress"}}}}
+{"dir":"out","msg":{"id":0,"method":"item/commandExecution/requestApproval","params":{"threadId":"fixture-thread","turnId":"fixture-turn","itemId":"approved","startedAtMs":0,"approvalId":"fixture-attempt","command":"/bin/bash -lc 'git status --short'","cwd":"fixture-cwd","commandActions":[{"type":"unknown","command":"git status --short"}]}}}
+{"dir":"in","msg":{"id":0,"result":{"decision":"accept"}}}
+{"dir":"out","msg":{"method":"serverRequest/resolved","params":{"threadId":"fixture-thread","requestId":0}}}
+{"dir":"out","msg":{"method":"item/completed","params":{"threadId":"fixture-thread","turnId":"fixture-turn","item":{"type":"commandExecution","id":"approved","status":"completed","exitCode":0}}}}
+{"dir":"out","msg":{"method":"turn/completed","params":{"threadId":"fixture-thread","turn":{"id":"fixture-turn","status":"completed"}}}}

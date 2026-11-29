@@ -1,4 +1,6 @@
 // Package codex drives Codex app-server over its stdio protocol.
+// It deduplicates provider approval attempts per item and uses the item ID
+// for runtime events and broker calls, yielding one durable receipt per item.
 package codex
 
 import (
@@ -250,6 +252,10 @@ func (c *Conn) request(method string, params any, receive func(json.RawMessage, 
 	}
 	c.pending[c.nextID] = func(f frame) {
 		if f.Error != nil {
+			if method == "initialize" || method == "thread/start" {
+				receive(nil, fmt.Errorf("codex: %s: app-server error code %d", method, f.Error.Code))
+				return
+			}
 			receive(nil, fmt.Errorf("codex: %s: %w", method, f.Error))
 			return
 		}

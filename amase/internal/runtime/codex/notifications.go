@@ -80,13 +80,16 @@ func (c *Conn) matchesTurn(scope wireScope) bool {
 
 func (c *Conn) notify(ctx context.Context, f frame) {
 	switch f.Method {
+	case "serverRequest/resolved":
+		c.resolveApproval(f.Params)
 	case "item/started", "item/completed":
 		var params struct {
 			wireScope
 			Item json.RawMessage `json:"item"`
 		}
-		if json.Unmarshal(f.Params, &params) == nil && c.matchesTurn(params.wireScope) {
-			c.itemEvent(ctx, params.Item, f.Method == "item/started")
+		if json.Unmarshal(f.Params, &params) == nil && c.matchesTurn(params.wireScope) && !c.deferUntilAck(ctx, f) {
+			verified := params.ThreadID == c.ProviderID() && params.TurnID == c.active.id
+			c.itemEvent(ctx, params.Item, f.Method == "item/started", verified)
 		}
 	case "thread/tokenUsage/updated":
 		var params struct {
@@ -119,13 +122,26 @@ func (c *Conn) notify(ctx context.Context, f frame) {
 			Turn     wireTurn `json:"turn"`
 		}
 		if json.Unmarshal(f.Params, &params) == nil && params.Turn.ID != "" &&
-			c.matchesTurn(wireScope{ThreadID: params.ThreadID, TurnID: params.Turn.ID}) {
+			c.matchesTurn(wireScope{ThreadID: params.ThreadID, TurnID: params.Turn.ID}) && !c.deferUntilAck(ctx, f) {
 			c.completeTurn(ctx, params.Turn)
 		}
 	}
 }
 
-func (c *Conn) itemEvent(ctx context.Context, raw json.RawMessage, started bool) {
+func (c *Conn) deferUntilAck(ctx context.Context, f frame) bool {
+	turn := c.active
+	if turn.id != "" {
+		return false
+	}
+	turn.beforeAck = append(turn.beforeAck, func() {
+		if c.active == turn {
+			c.notify(ctx, f)
+		}
+	})
+	return true
+}
+
+func (c *Conn) itemEvent(ctx context.Context, raw json.RawMessage, started, verified bool) {
 	var it item
 	if json.Unmarshal(raw, &it) != nil || it.ID == "" {
 		return
@@ -133,7 +149,9 @@ func (c *Conn) itemEvent(ctx context.Context, raw json.RawMessage, started bool)
 	ev := runtime.Event{Turn: c.active.number, CallID: it.ID, Tool: it.Type}
 	if started {
 		if it.Type == "commandExecution" || it.Type == "fileChange" {
-			c.active.items[it.ID] = it
+			if verified {
+				c.active.items[it.ID] = it
+			}
 			ev.Kind = runtime.ToolCall
 			ev.Input = raw
 			c.emit(ctx, ev)

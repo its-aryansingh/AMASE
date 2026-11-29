@@ -190,7 +190,7 @@ func TestReplaySyntheticTurns(t *testing.T) {
 		requests = append(requests, req)
 		mu.Unlock()
 		switch {
-		case req.Tool == "commandExecution" && req.CallID == "command:attempt", req.Tool == "fileChange" && len(req.Paths) == 2:
+		case req.Tool == "commandExecution" && req.CallID == "command", req.Tool == "fileChange" && len(req.Paths) == 2:
 			return runtime.Decision{Verdict: runtime.Allow}
 		case req.Tool == "commandExecution":
 			return runtime.Decision{Verdict: runtime.Deny}
@@ -242,8 +242,8 @@ func TestReplaySyntheticTurns(t *testing.T) {
 			t.Fatalf("approval %d = %+v", i, req)
 		}
 	}
-	if requests[0].CallID != "command:attempt" || requests[0].Command != "echo hello" ||
-		string(requests[0].Input) != `{"itemId":"command", "approvalId":"attempt", "command":null}` ||
+	if requests[0].CallID != "command" || requests[0].Command != "echo hello" ||
+		string(requests[0].Input) != `{"threadId":"fixture-thread","turnId":"turn-one","itemId":"command", "approvalId":"attempt", "command":null}` ||
 		requests[1].Command != "rm probe.txt" || !reflect.DeepEqual(requests[4].Paths, []string{"old.txt", "new.txt"}) ||
 		len(requests[6].Paths) != 0 {
 		t.Fatalf("approval normalization = %+v", requests)

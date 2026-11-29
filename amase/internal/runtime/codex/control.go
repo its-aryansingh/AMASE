@@ -100,11 +100,10 @@ func (c *Conn) startThread(op operation) {
 func (c *Conn) setThread(raw json.RawMessage) error {
 	var result threadStartResult
 	if err := json.Unmarshal(raw, &result); err != nil {
-		return fmt.Errorf("codex: thread/start: invalid result: %w", err)
+		return errors.New("codex: thread/start: invalid result")
 	}
 	if result.ApprovalPolicy != approvalPolicy || result.Sandbox.Type != resultSandbox {
-		return fmt.Errorf("codex: thread/start: expected approvalPolicy %q and sandbox %q, got %q and %q",
-			approvalPolicy, resultSandbox, result.ApprovalPolicy, result.Sandbox.Type)
+		return fmt.Errorf("codex: thread/start: expected approvalPolicy %q and sandbox %q", approvalPolicy, resultSandbox)
 	}
 	if result.Thread.ID == "" {
 		return errors.New("codex: thread/start: missing thread id")
@@ -137,6 +136,9 @@ type turnState struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	interrupts []operation
+	beforeAck  []func()
+	approvals  map[string]*approvalCall
+	attempts   map[approvalAttempt]struct{}
 }
 
 func (c *Conn) startTurn(ctx context.Context, op operation) {
@@ -152,6 +154,7 @@ func (c *Conn) startTurn(ctx context.Context, op operation) {
 	turnCtx, cancel := context.WithCancel(ctx)
 	turn := &turnState{
 		number: c.nextTurn, baseline: c.total, items: make(map[string]item), ctx: turnCtx, cancel: cancel,
+		approvals: make(map[string]*approvalCall), attempts: make(map[approvalAttempt]struct{}),
 	}
 	c.active = turn
 	c.emit(ctx, runtime.Event{Kind: runtime.TurnStarted, Turn: turn.number, Text: op.prompt})
@@ -194,6 +197,11 @@ func (c *Conn) turnStarted(ctx context.Context, turn *turnState, raw json.RawMes
 		c.sendInterrupt(op, turn.id)
 	}
 	turn.interrupts = nil
+	beforeAck := turn.beforeAck
+	turn.beforeAck = nil
+	for _, deferred := range beforeAck {
+		deferred()
+	}
 }
 
 func (c *Conn) interrupt(op operation) {
@@ -236,6 +244,10 @@ func (c *Conn) finishTurn(ctx context.Context, ev runtime.Event) {
 		c.lastTurnID = turn.id
 	}
 	c.active = nil
+	for _, deferred := range turn.beforeAck {
+		deferred()
+	}
+	turn.beforeAck = nil
 	ev.Kind = runtime.TurnCompleted
 	ev.Turn = turn.number
 	c.emit(ctx, ev)
