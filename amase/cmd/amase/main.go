@@ -36,7 +36,7 @@ func commands() []command {
 		{"run", "run one or more agent tasks headless", cmdRun},
 		{"verify", "check the hash chain of a receipt ledger", cmdVerify},
 		{"demo", "create a small demo repository to try amase on", cmdDemo},
-		{"waste", "report cost and waste in local agent transcripts", notYet("waste", "WP-4.1")},
+		{"waste", "report cost and waste in local agent transcripts", cmdWaste},
 		{"review", "run an independent read-only review of a task's diff", notYet("review", "WP-6.1")},
 		{"bench", "measure the decision hot path", notYet("bench", "WP-7.1")},
 		{"doctor", "check the environment amase depends on", notYet("doctor", "WP-6.3")},
