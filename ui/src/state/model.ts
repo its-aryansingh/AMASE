@@ -9,6 +9,7 @@ export interface ProjectedTurn extends Turn {
 
 export interface ProjectedTask extends Omit<Task, 'turns'> {
   turns: readonly ProjectedTurn[]
+  createdAt?: string
   sessionEnded?: string
 }
 
@@ -54,6 +55,8 @@ export type Connection =
 export interface AppState {
   lastSeq: number
   lastEventAt?: string
+  lastCompletionSeq?: number
+  signalCount: number
   daemon: Daemon
   recovery?: DaemonStartedData
   repos: ReadonlyMap<string, string>
@@ -74,6 +77,7 @@ export function emptyUsage(): Usage {
 export function initialState(): AppState {
   return {
     lastSeq: 0,
+    signalCount: 0,
     daemon: { started_seq: 0, version: '', prev_shutdown: '', running: false },
     repos: new Map(),
     tasks: new Map(),

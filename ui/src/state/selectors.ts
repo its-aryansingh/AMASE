@@ -26,7 +26,7 @@ export function shadowPrice(usage: Pick<Usage, 'cost_usd'>): number {
   return usage.cost_usd
 }
 
-export function pendingApprovals(state: AppState) {
+export function pendingApprovals(state: Pick<AppState, 'approvals'>) {
   return [...state.approvals.values()]
     .filter((approval) => approval.state === 'pending')
     .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline) || a.id.localeCompare(b.id))

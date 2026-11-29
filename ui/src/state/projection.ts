@@ -52,6 +52,7 @@ export function project(previous: AppState, event: AmaseEvent): AppState {
   if (event.seq <= previous.lastSeq) return previous
   const state: AppState = {
     ...previous, lastSeq: event.seq, lastEventAt: event.ts, ledger: { seq: event.seq, tip: event.hash },
+    lastCompletionSeq: event.type === 'TurnCompleted' ? event.seq : previous.lastCompletionSeq,
   }
   const task = state.tasks.get(event.task ?? '')
   const withTimeline = (next: AppState, item: TimelineEvent) =>
@@ -71,7 +72,7 @@ export function project(previous: AppState, event: AmaseEvent): AppState {
       return { ...state, repos: put(state.repos, event.data.repo_id, event.data.path) }
     case 'TaskCreated': {
       const { task_id: id, repo_id, harness, agent, base_ref, prompt } = event.data
-      const created: ProjectedTask = { id, repo_id, harness, agent, base_ref, prompt, turns: [], usage: emptyUsage(), signals: 0 }
+      const created: ProjectedTask = { id, repo_id, harness, agent, base_ref, prompt, createdAt: event.ts, turns: [], usage: emptyUsage(), signals: 0 }
       return { ...state, tasks: put(state.tasks, id, created) }
     }
     case 'WorktreeCreated':
@@ -134,7 +135,7 @@ export function project(previous: AppState, event: AmaseEvent): AppState {
       return updateTask(next, event.task, (current) => ({ ...current, usage: addUsage(current.usage, event.data) }))
     }
     case 'GovernorSignal':
-      return withTimeline(updateTask(state, event.task, (current) => ({
+      return withTimeline(updateTask({ ...state, signalCount: state.signalCount + 1 }, event.task, (current) => ({
         ...updateTurn(current, event, { signal: true }), signals: current.signals + 1,
       })), event)
     case 'ApprovalRequested': {

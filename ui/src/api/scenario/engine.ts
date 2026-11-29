@@ -37,7 +37,7 @@ export function createScenarioEngine(name: ScenarioName) {
   function getState(): State {
     const state = workspace.snapshot
     const tasks = new Map<string, Task>()
-    for (const [id, { turns, sessionEnded: _sessionEnded, ...task }] of state.tasks) {
+    for (const [id, { turns, sessionEnded: _sessionEnded, createdAt: _createdAt, ...task }] of state.tasks) {
       tasks.set(id, { ...task, turns: turns.map(({ signal: _signal, duration_ms: _duration, hookStatus: _hook, completionSeq: _completion, ...turn }) => turn) })
     }
     const approvals = [...state.approvals].map(([id, { resolutionReason: _resolutionReason, ...approval }]) => [id, approval] as const)

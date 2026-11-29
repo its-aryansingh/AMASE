@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { resolveRuntime } from './api/mode.ts'
 import type { Runtime } from './api/mode.ts'
 import { Spinner } from './components/primitives/Spinner.tsx'
 import { AppShell } from './components/shell/AppShell.tsx'
+import { NowContext } from './state/now.tsx'
 import { createStore, StoreContext } from './state/store.ts'
 
 const KitchenSink = import.meta.env.DEV ? lazy(() => import('./components/dev/KitchenSink.tsx')) : null
@@ -11,9 +12,17 @@ type Startup = { status: 'loading' } | { status: 'error' } | { status: 'ready'; 
 function Workspace({ runtime }: { runtime: Runtime }) {
   const { feed, api, demo, snapshot } = runtime
   const [store] = useState(() => createStore(snapshot))
-  useEffect(() => feed.subscribe(store.enqueue), [feed, store])
+  const [retryVersion, setRetryVersion] = useState(0)
+  const retry = useCallback(() => setRetryVersion((version) => version + 1), [])
+  useEffect(() => feed.subscribe(store.enqueue, retryVersion ? store.getSnapshot().lastSeq : 0), [feed, store, retryVersion])
 
-  return <StoreContext value={store}><AppShell api={api} demo={demo} /></StoreContext>
+  return (
+    <StoreContext value={store}>
+      <NowContext value={runtime.now}>
+        <AppShell api={api} demo={demo} retry={retry} retryVersion={retryVersion} />
+      </NowContext>
+    </StoreContext>
+  )
 }
 
 function StartupView() {

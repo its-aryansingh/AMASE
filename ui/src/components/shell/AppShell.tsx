@@ -1,34 +1,61 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Api } from '../../api/client.ts'
+import { registerKey } from '../../lib/keys.ts'
+import type { ProjectedApproval } from '../../state/model.ts'
 import { useStore } from '../../state/store.ts'
-import { InspectorPane, Sidebar, TimelinePane } from './Panes.tsx'
+import { NewTaskSheet } from '../sidebar/NewTaskSheet.tsx'
+import { Sidebar } from '../sidebar/Sidebar.tsx'
+import { ConnectionBanner } from './ConnectionBanner.tsx'
+import { InspectorPane } from './InspectorPane.tsx'
+import { TimelinePane } from './Panes.tsx'
 import { TopStrip } from './TopStrip.tsx'
 import { usePanes } from './usePanes.ts'
 
-export function AppShell({ demo, api }: { demo: boolean; api: Api }) {
-  const panes = usePanes()
-  const [selected, select] = useState<string>()
-  const task = useStore((state) => (selected ? state.tasks.get(selected) : undefined) ?? state.tasks.values().next().value)
+interface AppShellProps {
+  demo: boolean
+  api: Api
+  retryVersion: number
+  retry: () => void
+}
 
-  function selectTask(id: string) {
+export function AppShell({ demo, api, retryVersion, retry }: AppShellProps) {
+  const panes = usePanes()
+  const { narrow, showSidebar, closeSidebar } = panes
+  const [selected, select] = useState<string>()
+  const [newTaskOpen, setNewTaskOpen] = useState(false)
+  const task = useStore((state) => selected === undefined ? state.tasks.values().next().value : state.tasks.get(selected))
+
+  const newTask = useCallback(() => setNewTaskOpen(true), [])
+  useEffect(() => registerKey('n', newTask), [newTask])
+
+  const selectTask = useCallback((id: string) => {
     select(id)
-    if (panes.narrow && panes.showSidebar) {
-      panes.toggleSidebar()
+    if (narrow && showSidebar) {
+      closeSidebar()
       document.getElementById('workspace-main')?.focus({ preventScroll: true })
     }
+  }, [closeSidebar, narrow, showSidebar])
+
+  function focusApproval(approval: ProjectedApproval) {
+    selectTask(approval.task)
   }
 
   return (
     <div className="workspace-shell"
-      data-sidebar={panes.showSidebar ? 'wide' : 'rail'} data-inspector={panes.showInspector ? 'open' : 'closed'}>
+      data-sidebar={showSidebar ? 'wide' : 'rail'} data-inspector={panes.showInspector ? 'open' : 'closed'}>
       <a href="#workspace-main" className="sr-only z-10 focus:not-sr-only focus:absolute focus:top-1 focus:left-1 focus:rounded-md focus:bg-bg-1 focus:px-3 focus:py-1">
         Skip to timeline
       </a>
-      <TopStrip api={api} demo={demo} sidebar={panes.showSidebar} inspector={panes.showInspector}
-        toggleSidebar={panes.toggleSidebar} toggleInspector={panes.toggleInspector} />
-      <Sidebar wide={panes.showSidebar} selected={task?.id} select={selectTask} />
+      <TopStrip api={api} demo={demo} retryVersion={retryVersion} sidebar={showSidebar} inspector={panes.showInspector}
+        toggleSidebar={panes.toggleSidebar} toggleInspector={panes.toggleInspector} focusApproval={focusApproval} />
+      <ConnectionBanner retry={retry} />
+      <Sidebar wide={showSidebar} selected={task?.id} select={selectTask} newTask={newTask} />
       <TimelinePane task={task} />
       <InspectorPane open={panes.showInspector} task={task} />
+      <NewTaskSheet open={newTaskOpen} api={api} close={() => setNewTaskOpen(false)} created={(id) => {
+        selectTask(id)
+        setNewTaskOpen(false)
+      }} />
     </div>
   )
 }

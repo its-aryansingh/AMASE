@@ -1,76 +1,86 @@
-import { useEffect, useState } from 'react'
-import type { Api, AuditResult } from '../../api/client.ts'
+import type { Api } from '../../api/client.ts'
+import { cn } from '../../lib/cn.ts'
+import type { ProjectedApproval } from '../../state/model.ts'
 import { cacheHitPercent, pendingApprovals, shadowPrice } from '../../state/selectors.ts'
 import { useStore } from '../../state/store.ts'
 import { Button } from '../primitives/Button.tsx'
 import { Chip } from '../primitives/Chip.tsx'
 import { Icon } from '../primitives/Icon.tsx'
+import { count, decimal, usd } from './format.ts'
 import { ThemeButton } from './ThemeButton.tsx'
-
-const count = new Intl.NumberFormat()
-const percent = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
-const usd = new Intl.NumberFormat('en-US', {
-  style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4,
-})
-
-function useScenarioAudit(api: Api, seq: number | undefined) {
-  const [audit, setAudit] = useState<AuditResult | null>()
-  useEffect(() => {
-    if (!seq) return
-    const controller = new AbortController()
-    void api.verify(controller.signal).then(
-      (result) => { if (!controller.signal.aborted) setAudit(result) },
-      () => { if (!controller.signal.aborted) setAudit(null) },
-    )
-    return () => controller.abort()
-  }, [api, seq])
-  return audit
-}
+import { useAudit } from './useAudit.ts'
 
 interface TopStripProps {
   api: Api
   demo: boolean
+  retryVersion: number
   sidebar: boolean
   inspector: boolean
   toggleSidebar: () => void
   toggleInspector: () => void
+  focusApproval: (approval: ProjectedApproval) => void
 }
 
-export function TopStrip({ api, demo, sidebar, inspector, toggleSidebar, toggleInspector }: TopStripProps) {
-  const connection = useStore((state) => state.connection)
+function Ledger({ api, retryVersion }: Pick<TopStripProps, 'api' | 'retryVersion'>) {
+  const audit = useAudit(api, retryVersion)
+  const result = audit && 'result' in audit ? audit.result : undefined
+  if (!audit) return <span role="status" className="text-fg-2">Verifying ledger…</span>
+  if (result?.ok) return (
+    <Chip tone="ok" title={count(result.records) + ' verified records'}>
+      <Icon name="shield" /> Ledger OK {result.tip && <code>{result.tip.slice(0, 8)}</code>}
+    </Chip>
+  )
+
+  const error = 'error' in audit ? audit.error : result?.error
+  return (
+    <details className="ledger-error">
+      <summary className="list-none"><Chip tone="deny"><Icon name="alert" />{result ? 'Chain broken' : 'Ledger unavailable'}</Chip></summary>
+      {error && <p role="alert" className="ledger-error-message">{error}</p>}
+    </details>
+  )
+}
+
+export function TopStrip({ api, demo, retryVersion, sidebar, inspector, toggleSidebar, toggleInspector, focusApproval }: TopStripProps) {
+  const connection = useStore((state) => state.connection.status)
   const usage = useStore((state) => state.usage)
-  const approvals = useStore((state) => pendingApprovals(state).length)
-  const ledger = useStore((state) => state.ledger)
-  const audit = useScenarioAudit(api, demo ? ledger.seq : undefined)
+  const approvals = useStore((state) => state.approvals)
+  const signals = useStore((state) => state.signalCount)
+  const pending = pendingApprovals({ approvals })
+  const first = pending[0]
+  const stream = demo ? 'DEMO DATA' : {
+    connecting: 'Connecting', replaying: 'Replaying', retrying: 'Reconnecting', online: 'Live', failed: 'Disconnected',
+  }[connection]
 
   return (
     <header className="workspace-top">
       <div className="flex min-w-0 items-center gap-2.5">
         <Button variant="ghost" size="sm" className="pane-toggle" onClick={toggleSidebar}
-          aria-label={sidebar ? 'Collapse tasks' : 'Expand tasks'} aria-expanded={sidebar} aria-controls="workspace-sidebar" title="Toggle tasks ([)">
+          aria-label={sidebar ? 'Collapse tasks' : 'Expand tasks'} aria-expanded={sidebar} aria-controls="workspace-sidebar"
+          aria-keyshortcuts="[" title="Toggle tasks ([)">
           <Icon name="sidebar" size={20} />
         </Button>
         <span className="flex items-center gap-1.5 whitespace-nowrap font-semibold"><Icon name="workspace" />AMASE</span>
-        {demo && <Chip>DEMO DATA</Chip>}
+        <Chip className="workspace-stream" tone={demo ? 'neutral' : connection === 'online' ? 'ok' : connection === 'failed' ? 'deny' : 'warn'}>
+          <span aria-hidden="true" className={cn('size-1.5 rounded-full bg-current')} />{stream}
+        </Chip>
       </div>
       <dl className="shell-metrics items-center gap-5 text-xs">
-        <div className="shell-metric"><dt>Stream</dt><dd>{connection.status === 'online' ? demo ? 'Demo' : 'Live' : connection.status}</dd></div>
-        <div className="shell-metric"><dt>Tokens</dt><dd className="font-mono">{count.format(usage.input)} / {count.format(usage.output)}</dd></div>
-        <div className="shell-metric"><dt>Cache hit</dt><dd className="font-mono">{percent.format(cacheHitPercent(usage))}%</dd></div>
-        <div className="shell-metric"><dt>Shadow price</dt><dd className="font-mono">{usd.format(shadowPrice(usage))}</dd></div>
-        {demo && <div className="shell-metric">
-          <dt>Ledger</dt>
-          <dd title={audit?.error ?? audit?.tip}>
-            {audit ? <Chip tone={audit.ok ? 'ok' : 'deny'}>{audit.ok ? audit.records + ' verified' : 'Chain broken'}</Chip>
-              : audit === null ? 'Unavailable' : 'Verifying…'}
-          </dd>
-        </div>}
+        <div className="shell-metric"><dt>Tokens in/out</dt><dd className="font-mono">{count(usage.input)} / {count(usage.output)}</dd></div>
+        <div className="shell-metric"><dt>Cache hit</dt><dd className="font-mono">{decimal(cacheHitPercent(usage))}%</dd></div>
+        <div className="shell-metric"><dt>Shadow price</dt><dd className="font-mono">{usd(shadowPrice(usage))}</dd></div>
+        <div className="shell-metric text-signal"><dt className="sr-only">Signals</dt><dd className="flex items-center gap-1.5"><Icon name="signal" />{count(signals)} signals</dd></div>
       </dl>
-      <div className="flex items-center gap-1">
-        {approvals > 0 && <Chip tone="warn" className="hidden min-[480px]:inline-flex"><Icon name="clock" />{approvals} pending</Chip>}
+      <div className="flex shrink-0 items-center gap-1.5">
+        <div className="shell-ledger mr-1"><Ledger api={api} retryVersion={retryVersion} /></div>
+        <Button size="sm" className={cn('approval-counter', Boolean(first) && 'text-warn')} disabled={!first}
+          aria-label={count(pending.length) + ' pending approvals'} title={first ? 'Focus earliest pending approval' : 'No pending approvals'}
+          onClick={() => { if (first) focusApproval(first) }}>
+          <Icon name="clock" />{count(pending.length)}<span className="approval-counter-label">approvals</span>
+        </Button>
         <ThemeButton />
         <Button variant="ghost" size="sm" className="pane-toggle" onClick={toggleInspector}
-          aria-label={inspector ? 'Close inspector' : 'Open inspector'} aria-expanded={inspector} aria-controls="workspace-inspector" title="Toggle inspector (])">
+          aria-label={inspector ? 'Close inspector' : 'Open inspector'} aria-expanded={inspector} aria-controls="workspace-inspector"
+          aria-keyshortcuts="]" title="Toggle inspector (])">
           <Icon name="inspector" size={20} />
         </Button>
       </div>

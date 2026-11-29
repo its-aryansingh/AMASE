@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { registerKey } from '../../lib/keys.ts'
 
 function useMedia(query: string) {
   const [matches, setMatches] = useState(() => matchMedia(query).matches)
@@ -10,10 +11,6 @@ function useMedia(query: string) {
     return () => media.removeEventListener('change', change)
   }, [query])
   return matches
-}
-
-function isEditing(target: EventTarget | null) {
-  return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), dialog'))
 }
 
 export function usePanes() {
@@ -29,37 +26,30 @@ export function usePanes() {
     if (narrow && showSidebar && inspectorRequested) setInspector(false)
   }, [narrow, showSidebar, inspectorRequested])
 
-  function toggleSidebar() {
+  const closeSidebar = useCallback(() => setSidebar(false), [])
+  const toggleSidebar = useCallback(() => {
     setSidebar(!showSidebar)
     if (narrow && !showSidebar) setInspector(false)
-  }
+  }, [narrow, showSidebar])
 
-  function toggleInspector() {
+  const toggleInspector = useCallback(() => {
     setInspector(!showInspector)
     if (narrow && !showInspector) setSidebar(false)
-  }
+  }, [narrow, showInspector])
 
   useEffect(() => {
-    function keydown(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey || isEditing(event.target)) return
-      if (event.key === '[') {
-        event.preventDefault()
-        setSidebar(!showSidebar)
-        if (narrow && !showSidebar) setInspector(false)
-      }
-      if (event.key === ']') {
-        event.preventDefault()
-        setInspector(!showInspector)
-        if (narrow && !showInspector) setSidebar(false)
-      }
-      if (event.key === 'Escape') {
-        if (!wide && showInspector) setInspector(false)
-        if (narrow && showSidebar) setSidebar(false)
-      }
-    }
-    window.addEventListener('keydown', keydown)
-    return () => window.removeEventListener('keydown', keydown)
-  }, [narrow, wide, showSidebar, showInspector])
+    const dispose = [
+      registerKey('[', toggleSidebar),
+      registerKey(']', toggleInspector),
+      registerKey('Escape', () => {
+        const pane = showInspector ? 'inspector' : 'sidebar'
+        if (showInspector) setInspector(false)
+        else closeSidebar()
+        document.querySelector<HTMLButtonElement>('[aria-controls="workspace-' + pane + '"]')?.focus()
+      }, { when: () => (!wide && showInspector) || (narrow && showSidebar) }),
+    ]
+    return () => dispose.forEach((unregister) => unregister())
+  }, [closeSidebar, narrow, wide, showSidebar, showInspector, toggleSidebar, toggleInspector])
 
-  return { showSidebar, showInspector, toggleSidebar, toggleInspector, narrow }
+  return { showSidebar, showInspector, toggleSidebar, toggleInspector, closeSidebar, narrow }
 }

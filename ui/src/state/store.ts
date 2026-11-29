@@ -11,6 +11,7 @@ function snapshotSummary(snapshot: State) {
   }
   return {
     daemon: snapshot.daemon, usage: snapshot.usage, tasks,
+    signalCount: [...tasks.values()].reduce((total, task) => total + task.signals, 0),
     repos: new Map(Object.entries(snapshot.repos)),
     approvals: new Map(Object.entries(snapshot.approvals)),
   }
