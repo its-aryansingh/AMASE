@@ -1,0 +1,147 @@
+name: AMASE release
+
+on:
+  push:
+    tags: ['amase/v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build release candidates. Publishing requires a tag push.
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: amase-release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ui:
+    name: Build embedded UI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Set build version
+        id: metadata
+        shell: bash
+        run: |
+          version=0.0.0-dry-run
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            version=${GITHUB_REF_NAME#amase/v}
+          fi
+          if [[ ! "$version" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+            echo 'The release tag must contain a version after amase/v.' >&2
+            exit 1
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: amase-web-dist
+          path: amase/web/dist
+          include-hidden-files: true
+          if-no-files-found: error
+
+  build:
+    name: Build ${{ matrix.os }}/${{ matrix.arch }}
+    needs: ui
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        working-directory: amase
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [linux, darwin, windows]
+        arch: [amd64, arm64]
+    env:
+      CGO_ENABLED: '0'
+      GOOS: ${{ matrix.os }}
+      GOARCH: ${{ matrix.arch }}
+      VERSION: ${{ needs.ui.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: Remove embed placeholder
+        run: rm -f web/dist/.keep
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: amase-web-dist
+          path: amase/web/dist
+      - name: Build release binary
+        id: binary
+        shell: bash
+        run: |
+          test -f web/dist/index.html
+          name="amase-$GOOS-$GOARCH"
+          if [ "$GOOS" = windows ]; then name="$name.exe"; fi
+          mkdir -p release
+          go build -trimpath -buildvcs=false "-ldflags=-s -w -buildid= -X main.version=$VERSION" \
+            -o "release/$name" ./cmd/amase
+          printf 'path=amase/release/%s\n' "$name" >> "$GITHUB_OUTPUT"
+      - name: Check Linux amd64 reproducibility
+        if: matrix.os == 'linux' && matrix.arch == 'amd64'
+        run: sh scripts/repro-check.sh "$VERSION"
+      - name: Attest build provenance
+        if: github.event_name == 'push' && github.ref_type == 'tag' && !inputs.dry_run
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: ${{ steps.binary.outputs.path }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-binary-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ steps.binary.outputs.path }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: release-binary-*
+          path: release
+          merge-multiple: true
+      - name: Generate checksums and publish
+        shell: bash
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          binaries=(
+            amase-darwin-amd64 amase-darwin-arm64
+            amase-linux-amd64 amase-linux-arm64
+            amase-windows-amd64.exe amase-windows-arm64.exe
+          )
+          sha256sum --binary -- "${binaries[@]}" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" "${binaries[@]}" SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "AMASE ${GITHUB_REF_NAME#amase/}"
