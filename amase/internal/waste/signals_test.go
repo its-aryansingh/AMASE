@@ -90,6 +90,34 @@ func TestTerminationCut(t *testing.T) {
 	}
 }
 
+func TestTerminationCutSkipsDryRunsAndReadOnlyGit(t *testing.T) {
+	var nonTests fixtureLog
+	nonTests.pair("Bash", "{\"command\":\"go test -c ./...\"}", "", false)
+	nonTests.pair("Bash", "{\"command\":\"go test -n ./...\"}", "", false)
+	noCutTrace, err := readTranscript(t.Context(), strings.NewReader(nonTests.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cut := terminationCut(noCutTrace); cut != nil {
+		t.Fatalf("compile/dry-run termination cut = %v, want nil", cut)
+	}
+
+	var log fixtureLog
+	log.pair("Bash", "{\"command\":\"go test -list='' ./...\"}", "ok", false)
+	want := log.line
+	log.pair("Bash", "{\"command\":\"git -C . stash list\"}", "stash@{0}", false)
+	log.pair("Bash", "{\"command\":\"git -C . apply --check patch.diff\"}", "", false)
+	log.pair("Bash", "{\"command\":\"go test -c ./...\"}", "", false)
+	log.pair("Bash", "{\"command\":\"go test -n ./...\"}", "", false)
+	trace, err := readTranscript(t.Context(), strings.NewReader(log.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cut := terminationCut(trace); cut == nil || *cut != want {
+		t.Fatalf("termination cut = %v, want line %d", cut, want)
+	}
+}
+
 type fixtureLog struct {
 	strings.Builder
 	line int

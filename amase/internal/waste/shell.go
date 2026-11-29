@@ -229,50 +229,155 @@ func shellWrites(name string, args []string, command guard.Command) bool {
 	case "prettier":
 		return slices.Contains(args, "--write")
 	case "git":
-		return slices.Contains([]string{
-			"apply", "checkout", "cherry-pick", "clean", "merge", "mv", "rebase", "reset",
-			"restore", "revert", "rm", "stash", "switch",
-		}, gitSubcommand(args))
+		return gitWrites(args)
 	}
 	return false
 }
 
-func gitSubcommand(args []string) string {
+func gitSubcommand(args []string) (string, []string) {
 	for len(args) > 0 {
 		word := args[0]
 		if !strings.HasPrefix(word, "-") {
-			return word
+			return word, args[1:]
 		}
 		args = args[1:]
 		option, _, attached := strings.Cut(word, "=")
 		switch option {
 		case "-C", "-c":
 			if attached || len(args) == 0 {
-				return ""
+				return "", nil
 			}
 			args = args[1:]
 		case "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--attr-source":
 			if !attached {
 				if len(args) == 0 {
-					return ""
+					return "", nil
 				}
 				args = args[1:]
 			}
 		case "--exec-path":
 			if !attached {
-				return ""
+				return "", nil
 			}
 		case "-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-objects", "--no-lazy-fetch",
 			"--no-optional-locks", "--no-advice", "--literal-pathspecs", "--no-literal-pathspecs",
 			"--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs":
 			if attached {
-				return ""
+				return "", nil
 			}
 		default:
-			return ""
+			return "", nil
 		}
 	}
-	return ""
+	return "", nil
+}
+
+func gitWrites(args []string) bool {
+	sub, subArgs := gitSubcommand(args)
+	if !slices.Contains([]string{
+		"apply", "checkout", "cherry-pick", "clean", "merge", "mv", "rebase", "reset",
+		"restore", "revert", "rm", "stash", "switch",
+	}, sub) {
+		return false
+	}
+	for _, arg := range subArgs {
+		if arg == "--" {
+			break
+		}
+		if arg == "-h" || arg == "--help" {
+			return false
+		}
+	}
+	switch sub {
+	case "stash":
+		return len(subArgs) == 0 || (subArgs[0] != "list" && subArgs[0] != "show")
+	case "apply":
+		return gitApplyWrites(subArgs)
+	case "clean":
+		return !gitDryRun(subArgs, map[string]bool{"-e": true, "--exclude": true}, "-e")
+	case "mv":
+		return !gitDryRun(subArgs, nil, "")
+	case "rm":
+		return !gitDryRun(subArgs, map[string]bool{"--pathspec-from-file": true}, "")
+	default:
+		return true
+	}
+}
+
+func gitApplyWrites(subArgs []string) bool {
+	var check, stat, numstat, summary, apply bool
+	for i := 0; i < len(subArgs); i++ {
+		arg := subArgs[i]
+		if arg == "--" {
+			break
+		}
+		if !strings.HasPrefix(arg, "-") {
+			continue
+		}
+		opt, _, attached := strings.Cut(arg, "=")
+		switch opt {
+		case "--check":
+			check = true
+		case "--no-check":
+			check = false
+		case "--stat":
+			stat = true
+		case "--no-stat":
+			stat = false
+		case "--numstat":
+			numstat = true
+		case "--no-numstat":
+			numstat = false
+		case "--summary":
+			summary = true
+		case "--no-summary":
+			summary = false
+		case "--apply":
+			apply = true
+		case "--no-apply":
+			apply = false
+		case "-p", "-C", "--exclude", "--include", "--whitespace", "--directory", "--build-fake-ancestor":
+			if !attached && i+1 < len(subArgs) {
+				i++
+			}
+		}
+	}
+	return apply || (!check && !stat && !numstat && !summary)
+}
+
+func gitDryRun(subArgs []string, valueFlags map[string]bool, attachedValuePrefix string) bool {
+	dryRun := false
+	for i := 0; i < len(subArgs); i++ {
+		arg := subArgs[i]
+		if arg == "--" {
+			break
+		}
+		if !strings.HasPrefix(arg, "-") {
+			continue
+		}
+		if arg == "--dry-run" {
+			dryRun = true
+			continue
+		}
+		if arg == "--no-dry-run" {
+			dryRun = false
+			continue
+		}
+		opt, _, attached := strings.Cut(arg, "=")
+		if valueFlags[opt] {
+			if !attached && i+1 < len(subArgs) {
+				i++
+			}
+			continue
+		}
+		if attachedValuePrefix != "" && strings.HasPrefix(arg, attachedValuePrefix) {
+			continue
+		}
+		if !strings.HasPrefix(arg, "--") && strings.ContainsRune(arg[1:], 'n') {
+			dryRun = true
+		}
+	}
+	return dryRun
 }
 
 var bashExitLine = regexp.MustCompile(`(?im)^\s*(?:command\s+)?(?:exit(?:ed with)?(?:\s+exit)?\s+code|exit status)\s*:?\s*([0-9]+)\b`)
