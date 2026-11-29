@@ -1,12 +1,16 @@
 package broker_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -192,8 +196,6 @@ func assertEvents(t *testing.T, events []event.Envelope, want ...event.Type) {
 
 func TestCwdGuardAndUnknownVerdict(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "worktree")
-	bd := binding
-	bd.Workspace.Root = root
 	for _, tc := range []struct {
 		name, cwd string
 		policy    runtime.Verdict
@@ -207,32 +209,133 @@ func TestCwdGuardAndUnknownVerdict(t *testing.T) {
 		{"unknown", root, "unknown", runtime.Deny},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := request
-			req.Input, _ = json.Marshal(map[string]string{"cwd": tc.cwd})
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			j := new(journal)
-			b := newBroker(t, broker.Options{Engine: verdict(tc.policy), Recorder: j, Notify: func(broker.Pending) { cancel() }})
-			d := b.Gate(bd).Decide(ctx, req)
-			var logged event.PolicyDecidedData
-			if len(j.events) == 0 {
-				t.Fatal("missing policy event")
-			}
-			if err := j.events[0].Decode(&logged); err != nil || logged.Verdict != string(tc.want) {
-				t.Fatalf("policy event = %+v (%v), want %s", logged, err, tc.want)
-			}
-			if tc.want == runtime.Escalate {
-				if d.Verdict != runtime.Deny || logged.Reason != "the command runs outside the task worktree" {
-					t.Fatalf("bad guarded outcome: %+v, %+v", d, logged)
-				}
-				assertEvents(t, j.events, event.PolicyDecided, event.ApprovalRequested, event.ApprovalExpired)
-			} else {
-				assertEvents(t, j.events, event.PolicyDecided)
-				if d.Verdict != tc.want || len(j.receipts) != 1 {
-					t.Fatalf("Decide = %+v with %d receipts", d, len(j.receipts))
-				}
-			}
+			assertCwdGuardCase(t, root, tc.cwd, tc.policy, tc.want)
 		})
+	}
+}
+
+func TestCwdGuardLinks(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, root, outside string) string
+		want  runtime.Verdict
+	}{
+		{
+			name: "plain subdir",
+			setup: func(t *testing.T, root, _ string) string {
+				sub := filepath.Join(root, "sub", "dir")
+				if err := os.MkdirAll(sub, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return sub
+			},
+			want: runtime.Allow,
+		},
+		{
+			name: "missing subdir",
+			setup: func(t *testing.T, root, _ string) string {
+				if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return filepath.Join(root, "sub", "missing")
+			},
+			want: runtime.Allow,
+		},
+		{
+			name: "symlink outside",
+			setup: func(t *testing.T, root, outside string) string {
+				return createLinkOutside(t, root, outside, false)
+			},
+			want: runtime.Escalate,
+		},
+		{
+			name: "nested through symlink",
+			setup: func(t *testing.T, root, outside string) string {
+				return nestedThroughLink(t, createLinkOutside(t, root, outside, false), outside)
+			},
+			want: runtime.Escalate,
+		},
+		{
+			name: "windows junction outside",
+			setup: func(t *testing.T, root, outside string) string {
+				return createLinkOutside(t, root, outside, true)
+			},
+			want: runtime.Escalate,
+		},
+		{
+			name: "nested through windows junction",
+			setup: func(t *testing.T, root, outside string) string {
+				return nestedThroughLink(t, createLinkOutside(t, root, outside, true), outside)
+			},
+			want: runtime.Escalate,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "worktree")
+			if err := os.MkdirAll(root, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			outside := t.TempDir()
+			assertCwdGuardCase(t, root, tc.setup(t, root, outside), runtime.Allow, tc.want)
+		})
+	}
+}
+
+func createLinkOutside(t *testing.T, root, outside string, junction bool) string {
+	t.Helper()
+	if !junction {
+		link := filepath.Join(root, "link")
+		if err := os.Symlink(outside, link); err != nil {
+			t.Skipf("cannot create symlinks here: %v", err)
+		}
+		return link
+	}
+	if goruntime.GOOS != "windows" {
+		t.Skip("junctions are Windows-only")
+	}
+	link := filepath.Join(root, "junction")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, outside).CombinedOutput(); err != nil {
+		t.Skipf("cannot create junction here: %v (%s)", err, bytes.TrimSpace(out))
+	}
+	return link
+}
+
+func nestedThroughLink(t *testing.T, link, outside string) string {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(outside, "nested"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(link, "nested")
+}
+
+func assertCwdGuardCase(t *testing.T, root, cwd string, policy, want runtime.Verdict) {
+	t.Helper()
+	bd := binding
+	bd.Workspace.Root = root
+	req := request
+	req.Input, _ = json.Marshal(map[string]string{"cwd": cwd})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	j := new(journal)
+	b := newBroker(t, broker.Options{Engine: verdict(policy), Recorder: j, Notify: func(broker.Pending) { cancel() }})
+	d := b.Gate(bd).Decide(ctx, req)
+	var logged event.PolicyDecidedData
+	if len(j.events) == 0 {
+		t.Fatal("missing policy event")
+	}
+	if err := j.events[0].Decode(&logged); err != nil || logged.Verdict != string(want) {
+		t.Fatalf("policy event = %+v (%v), want %s", logged, err, want)
+	}
+	if want == runtime.Escalate {
+		if d.Verdict != runtime.Deny || logged.Reason != "the command runs outside the task worktree" {
+			t.Fatalf("bad guarded outcome: %+v, %+v", d, logged)
+		}
+		assertEvents(t, j.events, event.PolicyDecided, event.ApprovalRequested, event.ApprovalExpired)
+		return
+	}
+	assertEvents(t, j.events, event.PolicyDecided)
+	if d.Verdict != want || len(j.receipts) != 1 {
+		t.Fatalf("Decide = %+v with %d receipts", d, len(j.receipts))
 	}
 }
 

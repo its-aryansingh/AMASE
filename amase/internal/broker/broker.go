@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -141,14 +142,44 @@ func outsideCwd(input json.RawMessage, root string) bool {
 	if len(input) == 0 || json.Unmarshal(input, &value) != nil || value.Cwd == nil {
 		return false
 	}
-	// The adapter supplies the working directory. A relative path has no
-	// verified base, and a lexical comparison keeps this guard off disk.
+	// The adapter supplies the working directory. A relative path has no verified
+	// base; for paths lexically inside root, walk only the relative components
+	// with os.Lstat so symlinks and junctions escalate without re-walking root's
+	// ancestors.
 	cwd := *value.Cwd
 	if !filepath.IsAbs(root) || !filepath.IsAbs(cwd) {
 		return true
 	}
-	rel, err := filepath.Rel(root, cwd)
-	return err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	cleanRoot := filepath.Clean(root)
+	rel, err := filepath.Rel(cleanRoot, cwd)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return true
+	}
+	return hasLinkComponent(cleanRoot, rel)
+}
+
+func hasLinkComponent(root, rel string) bool {
+	if rel == "" || rel == "." {
+		return false
+	}
+	cur := root
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if part == "" || part == "." {
+			continue
+		}
+		cur = filepath.Join(cur, part)
+		fi, err := os.Lstat(cur)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return false
+			}
+			return true
+		}
+		if fi.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (g gate) emit(req runtime.ApprovalRequest, kind event.Type, data any) {
