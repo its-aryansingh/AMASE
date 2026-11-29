@@ -3,7 +3,7 @@ package telemetry
 // SemanticConventionsGenAIVersion pins open-telemetry/semantic-conventions-genai v0.1.0.
 const SemanticConventionsGenAIVersion = "d0e74ba6c48bcc4ded473b1828a8212f06b23753"
 
-// UNVERIFIED: check these names against the pinned GenAI registry before release.
+// GenAI attribute names from docs/registry/attributes/gen-ai.md at the pinned revision.
 const (
 	attrOperation        = "gen_ai.operation.name"
 	attrAgent            = "gen_ai.agent.name"

@@ -185,11 +185,15 @@ func (t *openTurn) addUsage(e event.Envelope) {
 		t.seenUsage[d.MessageID] = struct{}{}
 	}
 	input := d.Input
-	if isClaudeProvider(t.harness, t.sessionModel, d.Model) {
+	switch {
+	case strings.EqualFold(t.harness, "codex"):
+		// The Codex adapter subtracts cache reads from its provider's input total.
+		input += d.CacheRead
+	case isClaudeProvider(t.harness, t.sessionModel, d.Model):
+		// Claude reports uncached input and both cache counts separately.
 		input += d.CacheRead + d.CacheWrite
 	}
 	t.inputTokens += input
-	t.usage.Input += d.Input
 	t.usage.Output += d.Output
 	t.usage.CacheRead += d.CacheRead
 	t.usage.CacheWrite += d.CacheWrite

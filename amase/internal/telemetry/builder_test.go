@@ -295,7 +295,7 @@ func TestInclusiveInputTokens(t *testing.T) {
 		{name: "claude harness sums uncached and cache tokens", harness: "claude", model: "claude-sonnet-4", wantInput: 10 + 30 + 5},
 		{name: "empty harness with claude session model sums cache tokens", model: "claude-opus-4-1", wantInput: 10 + 30 + 5},
 		{name: "empty harness with claude usage model sums cache tokens", usageModel: "claude-haiku-4", wantInput: 10 + 30 + 5},
-		{name: "codex harness preserves inclusive input without double counting", harness: "codex", model: "gpt-6.2-sol", wantInput: 10},
+		{name: "codex harness restores cache reads without double counting writes", harness: "codex", model: "gpt-6.2-sol", wantInput: 10 + 30},
 		{name: "acp harness preserves inclusive input without double counting", harness: "acp", model: "gemini-2.5-pro", wantInput: 10},
 		{name: "empty harness with non-claude model preserves input", model: "gpt-5", wantInput: 10},
 	} {
